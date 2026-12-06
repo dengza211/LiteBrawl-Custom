@@ -1,0 +1,83 @@
+# LiteBrawl-Custom：bin 分发版。与上游 LiteBrawl 使用不同的插件名、数据目录与命令，
+# 避免两者同时安装时互相冲突（同名插件不可能共存，同名命令会互相抢）。
+#
+# 与标准版的差异只有三处：
+#   1. name        LiteBrawl-Custom  → 数据目录 plugins/LiteBrawl-Custom/
+#   2. commands    根命令只注册 lbc（不注册 lb / litebrawl）
+#   3. 打包时额外带 lbc/payload/ 载荷（源码树），启动时同步到 plugins/LiteBrawl-Custom/bin/
+name: LiteBrawl-Custom
+version: '${project.version}'
+main: com.litebrawl.boot.BootPlugin
+api-version: '1.21'
+authors: [ DengzaDev ]
+website: https://github.com/dengza211/LiteBrawl-Custom
+description: 小型大乱斗 · bin 分发版（可整份改代码）/ 随机出生点 / 固定装备 / 组队免伤 / 赏金 / 硬币与等级 / 记分板
+
+commands:
+  # 根命令只保留 lbc：/lb 与 /litebrawl 属于上游，注册了就会在原版同装时抢命令。
+  lbc:
+    description: LiteBrawl-Custom 管理命令（bin 诊断：/lbc bin）
+    permission: litebrawl.admin
+    usage: /lbc help
+  maps:
+    description: 地图管理
+    permission: litebrawl.admin
+    usage: /maps <create|list|select|delete>
+  map:
+    description: 当前地图设置
+    permission: litebrawl.admin
+    usage: /map <setspawn|scan|info|bar>
+  shop:
+    description: 打开商店
+    usage: /shop
+  start:
+    description: 进入战场
+    usage: /start
+  stats:
+    description: 查看战绩
+    usage: /stats [玩家]
+  leaderboard:
+    description: 查看排行榜
+    aliases: [ top, lbboard ]
+    usage: /top <kills|level|coins|deaths>
+  sidebar:
+    description: 开关侧边栏记分板
+    aliases: [ sb ]
+    usage: /sb
+  team:
+    description: 组队
+    usage: /team <create|accept|leave|invite <玩家>>
+  cosmetic:
+    description: 管理已购买的外观
+    aliases: [ cos ]
+    usage: /cosmetic <list|equip <id>|off <类型>>
+  spawn:
+    description: 返回出生点（战斗中无法使用）
+    usage: /spawn
+  board:
+    description: 打开排行榜面板（左键/右键切换）
+    aliases: [ boards, rank ]
+    usage: /board
+  play:
+    description: 通过代理跳转到其它服务器
+    aliases: [ hub ]
+    usage: /play [服务器名]
+  vote:
+    description: 投票下一张地图
+    aliases: [ mapvote ]
+    usage: /vote [地图id]
+  link:
+    description: 生成网页面板绑定码
+    aliases: [ bind ]
+    usage: /link
+
+permissions:
+  litebrawl.admin:
+    description: 管理地图、排行榜、经济
+    default: op
+  litebrawl.bypass.build:
+    description: 永久允许绕过方块保护（平时用 /lb build 临时代替）
+    default: false
+  litebrawl.bypass.lethal:
+    description: 免疫即死方块（站上去不会死）
+    default: false

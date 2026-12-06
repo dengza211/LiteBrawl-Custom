@@ -2,6 +2,7 @@ package com.litebrawl;
 
 import com.litebrawl.board.BoardPanelGui;
 import com.litebrawl.board.BoardService;
+import com.litebrawl.boot.CoreBase;
 import com.litebrawl.boost.BoostService;
 import com.litebrawl.backup.BackupService;
 import com.litebrawl.bot.BotService;
@@ -50,17 +51,20 @@ import com.litebrawl.settings.SettingsGui;
 import com.litebrawl.team.TeamService;
 import com.litebrawl.ui.TabService;
 import org.bukkit.command.PluginCommand;
-import org.bukkit.plugin.java.JavaPlugin;
 
 import java.util.Map;
 
-public final class LiteBrawlPlugin extends JavaPlugin {
+/**
+ * 插件核心（LiteBrawl-Custom）。
+ *
+ * <p>这里不再直接继承 {@code JavaPlugin}：真正的插件实例是 jar 里的
+ * {@link com.litebrawl.boot.BootPlugin}，本类由它从 {@code bin/} 编译后装载，
+ * 生命周期方法与 {@code getServer()/getConfig()/getLogger()/getDataFolder()} 等
+ * 全部由 {@link CoreBase} 转交给启动器。</p>
+ */
+public final class LiteBrawlPlugin extends CoreBase {
 
-    private static final String[] COMMANDS = {
-            "litebrawl", "maps", "map", "shop", "start", "stats", "leaderboard", "sidebar", "board", "play", "vote", "link",
-            "team", "cosmetic", "spawn"
-    };
-
+    private RootCommand rootCommand;
     private Settings settings;
     private Storage storage;
 
@@ -122,7 +126,7 @@ public final class LiteBrawlPlugin extends JavaPlugin {
         } catch (Exception ex) {
             getLogger().severe("数据库初始化失败，LiteBrawl 将被禁用: " + ex.getMessage());
             ex.printStackTrace();
-            getServer().getPluginManager().disablePlugin(this);
+            getServer().getPluginManager().disablePlugin(host());
             return;
         }
 
@@ -502,7 +506,10 @@ public final class LiteBrawlPlugin extends JavaPlugin {
 
     private void registerCommands() {
         RootCommand root = new RootCommand(this);
-        for (String name : COMMANDS) {
+        this.rootCommand = root;
+        // 按 plugin.yml 里声明的命令注册：标准版是 litebrawl(+lb)，Custom 版是 lbc。
+        // 不再写死命令名，改 plugin.yml 就够了。
+        for (String name : getDescription().getCommands().keySet()) {
             PluginCommand command = getCommand(name);
             if (command == null) {
                 getLogger().warning("plugin.yml 中缺少命令注册: " + name);
@@ -511,6 +518,12 @@ public final class LiteBrawlPlugin extends JavaPlugin {
             command.setExecutor(root);
             command.setTabCompleter(root);
         }
+    }
+
+    /** 根命令执行器。启动层用它把 {@code /lbc <子命令>} 转发进来。 */
+    @Override
+    public RootCommand rootCommand() {
+        return rootCommand;
     }
 
     public Settings settings() {

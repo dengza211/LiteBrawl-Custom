@@ -674,3 +674,16 @@ proxy:
   servers:
     - lobby
     - brawl1
+
+# ---------------- bin 分发版（LiteBrawl-Custom） ----------------
+# 只有 Custom 版（jar 里带 lbc/payload/ 载荷）会用到这一段；标准版忽略。
+# 改代码的说明见仓库 docs/custom-bin.md。
+custom-bin:
+  # true  = 启动时把 jar 里的源码同步到 plugins/LiteBrawl-Custom/bin/，然后编译加载
+  # false = 完全不碰 bin/，直接用 jar 内置 class（等于标准模式，用来对照排障）
+  enabled: true
+  # true  = 用 javac 编译 bin/。false = 只同步文件不编译（排障用）
+  # 注意：编译需要 JDK 21。只有 JRE 时插件会自动降级到 jar 内置 class，并在日志里提示。
+  compile: true
+  # 编译目标版本，与 pom.xml 的 maven.compiler.release 保持一致
+  release: '21'

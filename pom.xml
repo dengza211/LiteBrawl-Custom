@@ -69,23 +69,21 @@
     </dependencies>
 
     <build>
+        <!--
+            两个构建目标：
+
+              mvn package                → 标准版 LiteBrawl-<ver>.jar
+                                           名字 LiteBrawl、数据目录 plugins/LiteBrawl、命令 /lb(+litebrawl)，
+                                           不带 bin 载荷，直接跑 jar 里的 class（用来和 Custom 版对照）
+
+              mvn package -Pcustom-bin   → bin 分发版 LiteBrawl-Custom-<ver>.jar
+                                           名字 LiteBrawl-Custom、数据目录 plugins/LiteBrawl-Custom、
+                                           命令只有 /lbc，额外把源码树打进 lbc/payload/，
+                                           启动时同步到 plugins/LiteBrawl-Custom/bin/ 再编译加载
+
+            两个 profile 各自声明 <resources>，基础 build 里不放，避免列表重复合并。
+        -->
         <finalName>LiteBrawl-${project.version}</finalName>
-        <resources>
-            <resource>
-                <directory>src/main/resources</directory>
-                <filtering>true</filtering>
-                <includes>
-                    <include>plugin.yml</include>
-                </includes>
-            </resource>
-            <resource>
-                <directory>src/main/resources</directory>
-                <filtering>false</filtering>
-                <excludes>
-                    <exclude>plugin.yml</exclude>
-                </excludes>
-            </resource>
-        </resources>
         <plugins>
             <plugin>
                 <groupId>org.apache.maven.plugins</groupId>
@@ -130,4 +128,84 @@
             </plugin>
         </plugins>
     </build>
+
+    <profiles>
+        <!-- ============ 标准版（默认）：不带载荷 ============ -->
+        <profile>
+            <id>standard</id>
+            <activation>
+                <activeByDefault>true</activeByDefault>
+            </activation>
+            <build>
+                <resources>
+                    <resource>
+                        <directory>src/main/resources</directory>
+                        <filtering>true</filtering>
+                        <includes>
+                            <include>plugin.yml</include>
+                        </includes>
+                    </resource>
+                    <resource>
+                        <directory>src/main/resources</directory>
+                        <filtering>false</filtering>
+                        <excludes>
+                            <exclude>plugin.yml</exclude>
+                        </excludes>
+                    </resource>
+                </resources>
+                <plugins>
+                    <!-- 标准版永远不带载荷：即使用 custom-bin 构建过、target/ 里残留了 lbc/，
+                         也在打包这一层显式排掉，避免"标准版 jar 里混进 bin 载荷"。 -->
+                    <plugin>
+                        <groupId>org.apache.maven.plugins</groupId>
+                        <artifactId>maven-jar-plugin</artifactId>
+                        <configuration>
+                            <excludes>
+                                <exclude>lbc/**</exclude>
+                            </excludes>
+                        </configuration>
+                    </plugin>
+                </plugins>
+            </build>
+        </profile>
+
+        <!-- ============ bin 分发版：额外把源码树打进 lbc/payload/ ============ -->
+        <profile>
+            <id>custom-bin</id>
+            <build>
+                <finalName>LiteBrawl-Custom-${project.version}</finalName>
+                <resources>
+                    <!-- Custom 版自己的 plugin.yml（名字 / 命令不同），要过滤 ${project.version} -->
+                    <resource>
+                        <directory>src/custom/resources</directory>
+                        <filtering>true</filtering>
+                        <includes>
+                            <include>plugin.yml</include>
+                        </includes>
+                    </resource>
+                    <!-- 其余资源（config.yml / messages.yml / web/）与标准版共用 -->
+                    <resource>
+                        <directory>src/main/resources</directory>
+                        <filtering>false</filtering>
+                        <excludes>
+                            <exclude>plugin.yml</exclude>
+                        </excludes>
+                    </resource>
+                    <!-- 载荷：整棵源码树（去掉启动层 com/litebrawl/boot/）→ jar 里的 lbc/payload/
+                         启动时按目录结构解压到 plugins/LiteBrawl-Custom/bin/ -->
+                    <resource>
+                        <directory>src/main/java</directory>
+                        <targetPath>lbc/payload</targetPath>
+                        <filtering>false</filtering>
+                        <includes>
+                            <include>**/*.java</include>
+                        </includes>
+                        <excludes>
+                            <exclude>com/litebrawl/boot/**</exclude>
+                        </excludes>
+                    </resource>
+                </resources>
+            </build>
+        </profile>
+    </profiles>
 </project>

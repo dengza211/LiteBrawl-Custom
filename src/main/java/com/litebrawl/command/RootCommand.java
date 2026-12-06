@@ -11,6 +11,7 @@ import org.bukkit.command.Command;
 import org.bukkit.command.CommandExecutor;
 import org.bukkit.command.CommandSender;
 import org.bukkit.command.TabCompleter;
+import org.bukkit.command.TabExecutor;
 import org.bukkit.entity.Player;
 
 import java.util.ArrayList;
@@ -19,7 +20,7 @@ import java.util.List;
 import java.util.Locale;
 
 /** 所有命令的入口。 */
-public final class RootCommand implements CommandExecutor, TabCompleter {
+public final class RootCommand implements TabExecutor {
 
     private final LiteBrawlPlugin plugin;
 
@@ -30,7 +31,7 @@ public final class RootCommand implements CommandExecutor, TabCompleter {
     @Override
     public boolean onCommand(CommandSender sender, Command command, String label, String[] args) {
         switch (command.getName().toLowerCase(Locale.ROOT)) {
-            case "litebrawl" -> admin(sender, args);
+            case "litebrawl", "lbc" -> admin(sender, args);
             case "maps" -> maps(sender, args);
             case "map" -> map(sender, args);
             case "shop" -> shop(sender);

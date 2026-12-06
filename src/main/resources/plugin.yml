@@ -1,6 +1,6 @@
 name: LiteBrawl
 version: '${project.version}'
-main: com.litebrawl.LiteBrawlPlugin
+main: com.litebrawl.boot.BootPlugin
 api-version: '1.21'
 authors: [ DengzaDev ]
 website: https://github.com/DengzaDev/LiteBrawl
