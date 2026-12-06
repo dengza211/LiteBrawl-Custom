@@ -36,7 +36,10 @@ falls back to the classes bundled in the jar, so your edits do nothing.
 
 First start creates `plugins/LiteBrawl-Custom/` containing `bin/` (source you may edit), `build/classes/`
 (rebuilt every start), `bin-state.txt` (sync baseline), `bin-manifest.txt` (shipped sha256 list),
-`config.yml`, `messages.yml`, `litebrawl.db`, `HotFix/`, `backups/`.
+`config.yml`, `messages.yml`, `litebrawl.db`, `backups/`.
+
+Upgrading from 1.0.4 may leave an old `HotFix/` folder behind. The hotfix mechanism was removed in
+1.0.5, so it is never loaded and the console tells you it can be deleted — just remove it.
 
 The web console listens on `127.0.0.1:8787`; the token is **not** printed to the log — read
 `web.token` from `config.yml`.
@@ -60,8 +63,17 @@ and bots, keep separate player data, and both want port 8787. Enable only one of
 
 ## Updating (cold restart only)
 
-This build does **not** support hot-reloading code. Upgrades are: stop the server → move the old jar out →
-drop the new jar in → start the server.
+This build does **not** support hotfixes. There is exactly one way to update:
+**stop the server → replace the jar → start the server**.
+
+- `/lbc reload` only re-reads `config.yml` / `messages.yml`; it never reloads already-loaded classes
+  and never recompiles `bin/`.
+- The old `plugins/LiteBrawl-Custom/HotFix/` folder is no longer loaded (the console tells you it can
+  be deleted).
+- The `/lbc hotfix` command is gone; typing it tells you to do a cold restart.
+
+Editing your own `bin/` code follows the same route: edit the file → restart (the restart recompiles
+and loads the new classes). `/lbc bin sync` only re-syncs files, `/lbc reload` only reloads config.
 
 During startup, files you never modified are overwritten by the new version; files you modified are kept
 and listed in the log. Files removed upstream are kept locally with a notice. The baseline is the
@@ -69,11 +81,10 @@ previously shipped content, so a kept file stays kept on later upgrades — whic
 receive upstream fixes until you merge them manually. Extract the official sources from the new jar
 (`jar xf ... lbc/payload`) and diff against `bin/` when you need to merge.
 
-`/lbc hotfix` exists but only overrides config values; it never compiles or replaces `bin/` code.
-
 Why cold restarts only: the JVM cannot unload the compiled classes, and the real plugin instance is the
 thin boot layer while the core is just an object it holds. Rebuilding the core in place would leave stale
 listeners, scheduled tasks, database connections and world references behind — riskier than a restart.
+The hotfix mechanism was removed entirely in 1.0.5 rather than kept as a half-working feature.
 
 ## Troubleshooting
 
@@ -107,7 +118,6 @@ If a jar swap appears to have no effect, stop the server and delete `plugins/.pa
 | `/lbc bot spawn [n]\|clear\|count` | Practice bots |
 | `/lbc npc set\|move\|remove\|name\|skin\|list` | Functional NPCs |
 | `/lbc boost start\|stop\|info\|schedule ...` | Coin/XP boosts |
-| `/lbc hotfix ...` | Config-override packages (config values only, never `bin/` code) |
 | `/lbc bin` / `bin sync` / `bin path` | Payload diagnostics / re-sync / paths |
 | `/maps create\|list\|select\|delete`, `/map setspawn\|scan\|info\|next\|bar` | Map management |
 
@@ -116,7 +126,7 @@ Player commands: `/start`, `/shop`, `/stats`, `/top`, `/board`, `/sb`, `/team`, 
 
 ## Known limitations
 
-- No hot reload: code changes need a restart.
+- Cold restart only: code changes need a restart (the restart recompiles and loads them).
 - Only `com.litebrawl.*` is editable; the boot layer and `plugin.yml` ship inside the jar.
 - Compilation runs on the main thread during startup, adding a few seconds.
 - Added `.java` files are compiled but are not treated as shipped files (one warning per start).

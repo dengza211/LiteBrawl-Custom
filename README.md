@@ -118,9 +118,11 @@ plugins/
     ├── messages.yml            ← 播报文案
     ├── maps.yml / boards.yml / npcs.yml / boost.yml   ← 用到对应功能时写入
     ├── litebrawl.db            ← SQLite 数据库（用 MySQL 时不生成）
-    ├── HotFix/                 ← .hotfix 配置覆盖包
     └── backups/                ← /lbc backup now 生成
 ```
+
+> 从 1.0.4 升上来的话，数据目录里可能还留着旧的 `HotFix/` 目录。热更新机制已整体移除，
+> 它不会再被加载，控制台也会提示可以删掉——直接删即可。
 
 日志大致长这样（数量随版本变化）：
 
@@ -226,9 +228,14 @@ custom-bin:
 
 ## 更新（只能冷重启）
 
-**本版不支持热更新改代码。** 改代码只有「改文件 → 重启」；升级再加一步换 jar（停服 → 换 jar → 起服）。
-`/lbc hotfix` 只做配置覆盖（改配置数值、执行命令、加载新类名的模块），碰不到 `bin/` 里的源码，
-也不会触发编译。
+> **本版本不支持热更新。** 更新方式只有一种：**停服 → 换 jar → 起服**。
+>
+> - `/lbc reload` 只重读 `config.yml` / `messages.yml`，**不会**重新加载已经加载的类，也不重新编译 `bin/`；
+> - 旧的 `plugins/LiteBrawl-Custom/HotFix/` 目录不再被加载（检测到时会在控制台提示可以删掉）；
+> - `/lbc hotfix` 命令已移除，敲它会提示你走冷重启。
+
+改自己 `bin/` 里的代码也是同一条路：改文件 → 重启（重启时重新编译并装载新 class）。
+`/lbc bin sync` 只同步文件，不编译；`/lbc reload` 只重载配置，不碰 `bin/`。
 
 ### 升级步骤
 
@@ -281,8 +288,8 @@ jar xf ../LiteBrawl-Custom-<版本>.jar lbc/payload
 - **核心不是「已注册插件」。** 真正的插件实例是启动层的 `BootPlugin`，核心只是它持有的对象。
   想「重建核心」就得把旧的监听器、旧的定时任务、旧的数据库连接、旧的 world 引用全部收干净，
   任何一处漏掉都比一次重启危险得多。
-- 所以这里刻意不做假热重载：`/lbc hotfix` 只做配置覆盖（数值调整、执行命令、加载新类名的模块），
-  它既不编译 `bin/`，也替换不了已经装载的类。
+- 所以这里刻意不做假热重载：热更新机制已在 1.0.5 整体移除，既不编译 `bin/`，
+  也替换不了已经装载的类——只有冷重启这一条路。
 
 重启的代价是启动时多几秒编译时间（编译在主线程，见[已知限制](#常见问题与已知限制)），
 换来的是「改了就能生效、不用打包」。
@@ -401,7 +408,7 @@ Paper 会把插件重映射到 `plugins/.paper-remapped/`，同名覆盖时偶�
 
 | 子命令 | 说明 |
 |---|---|
-| `/lbc status` | 一次性看清状态：版本、存储、地图、在线/战场/假人、热更新数、加成数、周期数据保留、TPS |
+| `/lbc status` | 一次性看清状态：版本、存储、地图、在线/战场/假人、加成数、周期数据保留、TPS |
 | `/lbc reload` | 重载配置（不重新编译代码，切换存储类型需要重启） |
 | `/lbc coins give\|take\|set <玩家> <数量>` | 调整硬币 |
 | `/lbc exp give\|take\|set <玩家> <数量>` | 调整经验 |
@@ -413,7 +420,6 @@ Paper 会把插件重映射到 `plugins/.paper-remapped/`，同名覆盖时偶�
 | `/lbc boost start <coins\|exp\|both> <秒> [倍率] [玩家,...]` | 开启加成 |
 | `/lbc boost stop <coins\|exp\|both>` / `info` | 关闭 / 查看加成 |
 | `/lbc boost schedule add <HH:mm> <coins\|exp\|both> <秒> [倍率]` / `list` / `remove <id>` | 每天定时加成 |
-| `/lbc hotfix ...` | 配置覆盖包（上游遗留能力）：只能改配置数值 / 执行命令 / 加载新类名的模块，**不能改 `bin/` 源码、不编译** |
 | `/lbc bin` = `/lbc bin status` | 载荷诊断：核心来源、同步结果、编译结果与诊断、保留的修改（`payload`、`diag` 是它的同义写法） |
 | `/lbc bin sync` | 按 jar 重新同步 `bin/`（只同步、不编译；改过的文件不会被覆盖） |
 | `/lbc bin path` | 数据目录 / 源码目录 / 编译产物 / 同步基准四个路径 |
@@ -441,7 +447,7 @@ Paper 会把插件重映射到 `plugins/.paper-remapped/`，同名覆盖时偶�
 
 **已知限制**
 
-- **不能热重载代码。** 改 `bin/` 必须重启；`/lbc reload` 只重载配置。
+- **只能冷重启。** 改 `bin/` 必须重启（重启时重新编译并装载）；`/lbc reload` 只重载配置，不重编译代码。
 - **可改范围是 `com.litebrawl.*` 的业务代码。** 启动层（`com/litebrawl/boot/*`）和 `plugin.yml`
   不在载荷里，改不了；要改它们只能改源码重新打包。
 - **编译在主线程做，启动会慢几秒。** 当前规模是 70 余个源文件 → 上百个 class，
@@ -498,7 +504,7 @@ src/main/java/com/litebrawl/
 │                  / SourceCompiler（javac）/ CoreClassLoader（子优先装载）/ LbcCommand（/lbc 路由）
 ├── LiteBrawlPlugin.java   核心入口（extends CoreBase，由 bin/ 编译产物提供）
 ├── game/ combat/ command/ data/ map/ board/ shop/ cosmetic/ team/ vote/      玩法与业务
-├── bot/ npc/ boost/ hotfix/ web/ display/ ui/ chat/ scoreboard/ settings/ util/
+├── bot/ npc/ boost/ web/ display/ ui/ chat/ scoreboard/ settings/ util/
 src/main/resources/            config.yml / messages.yml / web/ （两版共用）
 src/custom/resources/plugin.yml  Custom 版身份（名字、命令）
 docs/                          设计与改造记录

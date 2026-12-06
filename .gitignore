@@ -3,7 +3,6 @@ target/
 build/
 out/
 *.jar
-*.hotfix
 
 # 本分支验证用的临时测试服副本（含服务端/世界/数据库，严禁提交）
 .volatile/
