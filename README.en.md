@@ -39,7 +39,7 @@ First start creates `plugins/LiteBrawl-Custom/` containing `bin/` (source you ma
 `config.yml`, `messages.yml`, `litebrawl.db`, `backups/`.
 
 Upgrading from 1.0.4 may leave an old `HotFix/` folder behind. The hotfix mechanism was removed in
-1.0.5, so it is never loaded and the console tells you it can be deleted — just remove it.
+1.1.0, so it is never loaded and the console tells you it can be deleted — just remove it.
 
 The web console listens on `127.0.0.1:8787`; the token is **not** printed to the log — read
 `web.token` from `config.yml`.
@@ -84,7 +84,7 @@ receive upstream fixes until you merge them manually. Extract the official sourc
 Why cold restarts only: the JVM cannot unload the compiled classes, and the real plugin instance is the
 thin boot layer while the core is just an object it holds. Rebuilding the core in place would leave stale
 listeners, scheduled tasks, database connections and world references behind — riskier than a restart.
-The hotfix mechanism was removed entirely in 1.0.5 rather than kept as a half-working feature.
+The hotfix mechanism was removed entirely in 1.1.0 rather than kept as a half-working feature.
 
 ## Troubleshooting
 

@@ -32,7 +32,10 @@ jobs:
           cache: maven
 
       - name: 构建
-        run: mvn -B -ntp package
+        # Custom 仓必须用 custom-bin profile：否则产出的是标准版 LiteBrawl-<ver>.jar，
+        # 插件名是 LiteBrawl、main 是 com.litebrawl.LiteBrawlPlugin、也不带 lbc/payload/ 载荷。
+        # custom-bin profile 负责改名 + 换 plugin.yml + 打载荷，三件事都在 pom 里。
+        run: mvn -B -ntp package -Pcustom-bin
 
       - name: 打包测试服务器包
         run: |
@@ -51,14 +54,14 @@ jobs:
           mkdir -p "$STAGE/plugins"
           cp "target/$NAME" "$STAGE/paper.jar"
           # 只取插件本体，排除 shade 插件的原始备份（否则会重复加载）
-          PLUGIN_JAR=$(ls target/LiteBrawl-*.jar | grep -v shaded | head -n1)
+          PLUGIN_JAR=$(ls target/LiteBrawl-Custom-*.jar | grep -v original | head -n1)
           echo "使用插件: $PLUGIN_JAR"
           cp "$PLUGIN_JAR" "$STAGE/plugins/"
           cp -r tools/test-server-pack/. "$STAGE/"
           chmod +x "$STAGE/start.sh"
           echo "--- 包内容 ---"
           ls -la "$STAGE"
-          (cd target && zip -qr "LiteBrawl-TestServer-${RELEASE_TAG}.zip" "test-server")
+          (cd target && zip -qr "LiteBrawl-Custom-TestServer-${RELEASE_TAG}.zip" "test-server")
           ls -lh target/*.zip
 
       - name: 提取当前版本的更新说明
@@ -82,8 +85,8 @@ jobs:
         uses: softprops/action-gh-release@v2
         with:
           tag_name: ${{ env.RELEASE_TAG }}
-          name: LiteBrawl ${{ env.RELEASE_TAG }}
+          name: LiteBrawl-Custom ${{ env.RELEASE_TAG }}
           body_path: release-notes.md
           files: |
-            target/LiteBrawl-*.jar
-            target/LiteBrawl-TestServer-*.zip
+            target/LiteBrawl-Custom-*.jar
+            target/LiteBrawl-Custom-TestServer-*.zip

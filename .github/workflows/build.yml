@@ -21,7 +21,8 @@ jobs:
           cache: maven
 
       - name: 编译并跑单元测试
-        run: mvn -B -ntp verify
+        # Custom 仓出的是 bin 分发版，必须用 custom-bin profile（改 jar 名 / 换 plugin.yml / 打载荷）
+        run: mvn -B -ntp verify -Pcustom-bin
 
       - name: 上传测试报告（失败时也留档）
         if: always()
@@ -34,6 +35,6 @@ jobs:
       - name: 上传构建产物
         uses: actions/upload-artifact@v4
         with:
-          name: LiteBrawl-jar
-          path: target/LiteBrawl-*.jar
+          name: LiteBrawl-Custom-jar
+          path: target/LiteBrawl-Custom-*.jar
           if-no-files-found: error
