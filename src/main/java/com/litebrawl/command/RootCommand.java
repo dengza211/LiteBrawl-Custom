@@ -53,7 +53,8 @@ public final class RootCommand implements TabExecutor {
     }
 
     private void msg(CommandSender sender, String mini, String... placeholders) {
-        Msg.info(sender, plugin.settings().prefix(), mini, placeholders);
+        // 前缀跟着收件人的语言走：语言文件里配了 prefix 就用它，没配才回落到 config.yml 的 prefix
+        Msg.info(sender, plugin.messages().prefix(sender), mini, placeholders);
     }
 
     // ---------------- /litebrawl ----------------
@@ -790,18 +791,27 @@ public final class RootCommand implements TabExecutor {
         switch (args[0].toLowerCase(Locale.ROOT)) {
             case "create" -> {
                 String error = plugin.teams().create(player);
-                msg(sender, error == null ? "<green>队伍已创建</green>" : "<red>%error%</red>",
-                        "error", error == null ? "" : error);
+                if (error == null) {
+                    plugin.messages().send(sender, "team.msg.created");
+                } else {
+                    plugin.messages().sendText(sender, error);
+                }
             }
             case "accept" -> {
                 String error = plugin.teams().accept(player);
-                msg(sender, error == null ? "<green>已加入队伍</green>" : "<red>%error%</red>",
-                        "error", error == null ? "" : error);
+                if (error == null) {
+                    plugin.messages().send(sender, "team.msg.joined");
+                } else {
+                    plugin.messages().sendText(sender, error);
+                }
             }
             case "leave" -> {
                 String error = plugin.teams().leave(player);
-                msg(sender, error == null ? "<gray>你已离开队伍</gray>" : "<red>%error%</red>",
-                        "error", error == null ? "" : error);
+                if (error == null) {
+                    plugin.messages().send(sender, "team.msg.left");
+                } else {
+                    plugin.messages().sendText(sender, error);
+                }
             }
             case "invite" -> {
                 if (args.length < 2) {
@@ -815,7 +825,7 @@ public final class RootCommand implements TabExecutor {
                 }
                 String error = plugin.teams().invite(player, target);
                 if (error != null) {
-                    msg(sender, "<red>%error%</red>", "error", error);
+                    plugin.messages().sendText(sender, error);
                 }
             }
             default -> msg(sender, "<gray>/team <create|accept|leave|invite <玩家>></gray>");
