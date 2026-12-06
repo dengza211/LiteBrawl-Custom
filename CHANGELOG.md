@@ -56,6 +56,11 @@
 - **serverRoot 推导与 jar 列表缓存**（R6）：服务端根目录按「世界容器父目录 → `user.dir` →
   数据目录上级目录」逐个校验推导，推不出就不加 `libraries/`；
   `libraries/`、`versions/` 的 jar 列表按 mtime 缓存，不再每次启动全量 walk。
+- **Custom jar 里会残留已删除的源码**（打包修复）：`maven-resources-plugin` 只覆盖同名文件，
+  不会删除源树里已经删掉的 `.java`——于是本版删掉的 `hotfix/HotfixLoader.java`、
+  `HotfixModule.java` 以陈旧副本形式留在 `lbc/payload/` 里被打进 Custom jar，
+  启动时又会被同步进用户的 `bin/` 参与编译。现在建载荷前先精确清空
+  `target/classes/lbc`（`generate-resources` 阶段，只动这一个目录），载荷与源码树严格一致。
 
 ---
 

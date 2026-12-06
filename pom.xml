@@ -205,6 +205,42 @@
                         </excludes>
                     </resource>
                 </resources>
+                <plugins>
+                    <!--
+                        载荷目录必须先清空再复制。
+                        maven-resources-plugin 只覆盖同名文件，不会删除源树里已经删掉的 .java；
+                        于是「已移除的源码」（比如 v1.0.5 删掉的 hotfix/）会以陈旧副本的形式
+                        留在 target/classes/lbc/payload/ 里，并被打进 Custom 版 jar ——
+                        启动时又会同步进用户的 bin/ 参与编译。
+                        这里在 generate-resources（早于 process-resources 的资源复制）阶段
+                        精确清掉 target/classes/lbc，只动这一个目录。
+                    -->
+                    <plugin>
+                        <groupId>org.apache.maven.plugins</groupId>
+                        <artifactId>maven-clean-plugin</artifactId>
+                        <version>3.2.0</version>
+                        <executions>
+                            <execution>
+                                <id>clean-stale-payload</id>
+                                <phase>generate-resources</phase>
+                                <goals>
+                                    <goal>clean</goal>
+                                </goals>
+                                <configuration>
+                                    <excludeDefaultDirectories>true</excludeDefaultDirectories>
+                                    <filesets>
+                                        <fileset>
+                                            <directory>${project.build.outputDirectory}/lbc</directory>
+                                            <includes>
+                                                <include>**/*</include>
+                                            </includes>
+                                        </fileset>
+                                    </filesets>
+                                </configuration>
+                            </execution>
+                        </executions>
+                    </plugin>
+                </plugins>
             </build>
         </profile>
     </profiles>
