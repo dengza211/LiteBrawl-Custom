@@ -77,6 +77,17 @@ public final class BootPlugin extends JavaPlugin {
         shutdownCore();
     }
 
+    /**
+     * 启动器 jar 本身。
+     *
+     * <p>核心要枚举 jar 里的语言资源（{@code lang/*.yml}），而
+     * {@link JavaPlugin#getFile()} 是 protected 的、核心又拿不到 JavaPlugin 实例，
+     * 所以由这一层（唯一真正的 JavaPlugin）代为暴露。</p>
+     */
+    public File pluginJar() {
+        return getFile();
+    }
+
     /** 同步 → 编译 → 装载核心；能降级就降级，降不了才抛给 {@link #onEnable()}。 */
     private void startCore() {
         File dataFolder = getDataFolder();
