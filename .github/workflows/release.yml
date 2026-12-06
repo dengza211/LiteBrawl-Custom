@@ -37,6 +37,13 @@ jobs:
         # custom-bin profile 负责改名 + 换 plugin.yml + 打载荷，三件事都在 pom 里。
         run: mvn -B -ntp package -Pcustom-bin
 
+      - name: 打包热更新示例
+        run: |
+          set -e
+          cd tools/hotfix-src
+          zip -q -r "$GITHUB_WORKSPACE/target/LiteBrawl-Custom-$RELEASE_TAG.hotfix" hotfix.yml
+          ls -l "$GITHUB_WORKSPACE/target"
+
       - name: 打包测试服务器包
         run: |
           set -e
@@ -89,4 +96,5 @@ jobs:
           body_path: release-notes.md
           files: |
             target/LiteBrawl-Custom-*.jar
+            target/LiteBrawl-Custom-*.hotfix
             target/LiteBrawl-Custom-TestServer-*.zip
