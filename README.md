@@ -343,6 +343,9 @@ jar xf ../LiteBrawl-Custom-<版本>.jar lbc/payload
 | `[bin] bin/ 编译失败 → 本次启动使用 jar 内置 class` | 降级了 | 你的改动本次全部不生效 |
 | `[bin] 提示：服务器上改 bin/ 需要 JDK 21（不是 JRE）` | 没有 javac | 换 JDK |
 | `[bin] bin 版核心在 onEnable 阶段抛异常 → 回退到 jar 内置 class` | 编译过了，但初始化崩了 | 看紧随其后的堆栈 |
+| `[bin] bin 产物缺类 <类名> → 已整体回退到 jar 内置 class（不混用两版核心）` | `bin/` 里少了这个类，或它没编译出来 | 补回这个类；本次跑的是 jar 里的旧代码 |
+| `[bin] 服务端根目录: <路径>` | 本次编译把哪个目录的 `libraries/`、`versions/` 加进了 classpath | 路径不对就换启动目录 |
+| `[bin] 推导不出服务端根目录，本次编译不加入 libraries/` | 找不到服务端根目录 | 少了服务端依赖；改代码前先确认用到的类在运行时 classpath 或插件 jar 里 |
 | `[boot] 核心启动失败，插件保持启用但玩法不可用` | bin 版和 jar 版都没起来 | 用 `/lbc bin` 看诊断，修好重启 |
 | `[bin] 本 jar 不含 bin/ 载荷（标准版）` | 这个 jar 没有源码载荷 | 你装的是原版 jar，不是 Custom 版 |
 | `[bin] 已按配置关闭 bin（custom-bin.enabled=false）` | 按配置跳过了 `bin/` | 排障模式，正常 |

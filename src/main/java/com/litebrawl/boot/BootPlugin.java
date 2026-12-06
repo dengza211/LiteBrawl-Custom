@@ -106,10 +106,17 @@ public final class BootPlugin extends JavaPlugin {
         if (hasPayload && options.enabled() && options.compile()) {
             File binDir = new File(dataFolder, "bin");
             File outDir = new File(dataFolder, "build/classes");
-            File serverRoot = dataFolder.getParentFile() == null
-                    ? null
-                    : dataFolder.getParentFile().getParentFile();
-            compile = SourceCompiler.compile(getLogger(), binDir, outDir, serverRoot, jar, options.release());
+            File cacheDir = new File(dataFolder, "build/cache");
+            File serverRoot = ServerPaths.deriveServerRoot(dataFolder,
+                    System.getProperty("user.dir"), worldContainer());
+            if (serverRoot == null) {
+                getLogger().warning("[bin] 推导不出服务端根目录，本次编译不加入 libraries/"
+                        + "（只依赖运行时 classpath 与插件 jar；改代码前先确认 bin/ 用到的类都在这两处）");
+            } else {
+                getLogger().info("[bin] 服务端根目录: " + serverRoot.getAbsolutePath());
+            }
+            compile = SourceCompiler.compile(getLogger(), binDir, outDir, serverRoot, jar,
+                    options.release(), cacheDir);
             Level level = compile.compiled() ? Level.INFO : Level.SEVERE;
             for (String line : compile.lines()) {
                 getLogger().log(level, "[bin] " + line);
@@ -144,7 +151,7 @@ public final class BootPlugin extends JavaPlugin {
             try {
                 candidate.onEnable();
             } catch (Throwable t) {
-                getLogger().severe("[bin] bin 版核心在 onEnable 阶段抛异常 → 回退到 jar 内置 class");
+                getLogger().severe("[bin] " + fallbackReason("bin 版核心在 onEnable 阶段抛异常", t));
                 getLogger().log(Level.SEVERE, "[bin] onEnable 异常", t);
                 discard(candidate);
                 return false;
@@ -152,11 +159,26 @@ public final class BootPlugin extends JavaPlugin {
             core = candidate;
             return true;
         } catch (Throwable t) {
-            getLogger().severe("[bin] 加载 bin 编译产物失败 → 回退到 jar 内置 class");
+            getLogger().severe("[bin] " + fallbackReason("加载 bin 编译产物失败", t));
             getLogger().log(Level.SEVERE, "[bin] 加载异常", t);
             closeLoader();
             return false;
         }
+    }
+
+    /**
+     * 降级原因。
+     *
+     * <p>bin 产物缺类时要说清是缺哪个类、已经整体回退：类加载器不会回退到 jar 内置旧核心，
+     * 所以缺类一定表现为整份产物起不来，绝不会出现半新半旧的混版。</p>
+     */
+    private String fallbackReason(String stage, Throwable error) {
+        String message = BinFallback.missingClassMessage(
+                coreLoader == null ? null : coreLoader.missingCoreClass(), error);
+        if (message != null) {
+            return message;
+        }
+        return stage + " → 回退到 jar 内置 class";
     }
 
     /** 用 jar 里那份编译好的 class：标准版走这里，bin 版编译失败时也走这里。 */
@@ -180,6 +202,20 @@ public final class BootPlugin extends JavaPlugin {
             return base;
         }
         throw new IllegalStateException(CORE_CLASS + " 不是 CoreBase 的子类，无法作为核心装载");
+    }
+
+    /**
+     * Bukkit 的世界容器目录（通常在服务端根目录下）。
+     *
+     * <p>推导服务端根目录时它是候选之一；拿不到就少一个候选，不影响其它推导。</p>
+     */
+    private File worldContainer() {
+        try {
+            return getServer().getWorldContainer();
+        } catch (Throwable ignored) {
+            // 服务端还没起来或目录不可读：少一个候选而已
+            return null;
+        }
     }
 
     /** 半初始化的核心：撤销事件与任务，再尽力让它自己收尾。 */

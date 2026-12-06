@@ -46,7 +46,7 @@ final class SourceCompiler {
     }
 
     static Result compile(Logger log, File binDir, File outDir, File serverRoot, File pluginJar,
-                          String release) {
+                          String release, File cacheDir) {
         long started = System.currentTimeMillis();
         List<String> lines = new ArrayList<>();
 
@@ -74,7 +74,7 @@ final class SourceCompiler {
             return new Result(false, true, sources.size(), 0, 0, lines);
         }
 
-        String classpath = buildClasspath(serverRoot, pluginJar);
+        String classpath = buildClasspath(serverRoot, pluginJar, cacheDir);
         List<String> options = List.of(
                 "-encoding", "UTF-8",
                 "-proc:none",
@@ -202,8 +202,13 @@ final class SourceCompiler {
      * <p>核心代码编译依赖 Paper API 与随 jar 打进的服务端库；这些类在运行期分散在
      * 服务端 classpath、classloader 链和 {@code libraries/} 里。三处都收一遍，
      * 插件 jar 放在最后（它只提供 {@code CoreBase} 这类启动层类，以及降级用的旧 class）。</p>
+     *
+     * <p>{@code serverRoot} 推导不出来时（{@code null}）就不加 {@code libraries/}：
+     * 指向错误的目录比少几个依赖更糟，javac 会给出明确的缺包报错。</p>
+     *
+     * @param cacheDir {@code libraries/} 与 {@code versions/} 的 jar 列表缓存目录，可为 {@code null}
      */
-    private static String buildClasspath(File serverRoot, File pluginJar) {
+    private static String buildClasspath(File serverRoot, File pluginJar, File cacheDir) {
         Set<String> entries = new LinkedHashSet<>();
 
         String javaClassPath = System.getProperty("java.class.path", "");
@@ -226,26 +231,17 @@ final class SourceCompiler {
         }
 
         if (serverRoot != null) {
-            collectJars(new File(serverRoot, "libraries"), entries);
-            collectJars(new File(serverRoot, "versions"), entries);
+            JarIndex index = new JarIndex(cacheDir);
+            for (File jar : index.jarsUnder(new File(serverRoot, "libraries"))) {
+                addJar(entries, jar);
+            }
+            for (File jar : index.jarsUnder(new File(serverRoot, "versions"))) {
+                addJar(entries, jar);
+            }
         }
         addJar(entries, pluginJar);
 
         return String.join(File.pathSeparator, entries);
-    }
-
-    private static void collectJars(File dir, Set<String> entries) {
-        if (dir == null || !dir.isDirectory()) {
-            return;
-        }
-        try (Stream<Path> stream = Files.walk(dir.toPath())) {
-            stream.filter(path -> path.toString().endsWith(".jar"))
-                    .filter(Files::isRegularFile)
-                    .sorted()
-                    .forEach(path -> addJar(entries, path.toFile()));
-        } catch (IOException ignored) {
-            // 目录读不了就少几个依赖，javac 会给出明确缺包错误
-        }
     }
 
     private static void addJar(Set<String> entries, File file) {
