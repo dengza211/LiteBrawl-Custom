@@ -1,636 +1,516 @@
-# LiteBrawl
+# LiteBrawl-Custom
 
-<img src="assets/icon.png" alt="LiteBrawl" width="160" align="right" />
+<img src="assets/icon.png" alt="LiteBrawl-Custom" width="160" align="right" />
 
 [![License: MIT](https://img.shields.io/badge/License-MIT-green.svg)](LICENSE)
-[![Release](https://img.shields.io/github/v/release/DengzaDev/LiteBrawl?label=release)](https://github.com/DengzaDev/LiteBrawl/releases)
 [![Paper](https://img.shields.io/badge/Paper-1.21.1-blue.svg)](https://papermc.io)
 [![Java](https://img.shields.io/badge/Java-21-orange.svg)](https://adoptium.net)
 
 > [English](README.en.md) · 中文
 
-小型「随机出生点大乱斗」插件，为 **Paper 1.21.1 / Java 21** 编写。
+**这是 LiteBrawl 的「源码随包」版本**：玩法内核和原版一样，但 jar 里额外带一份完整的业务源码，
+启动时解压到 `plugins/LiteBrawl-Custom/bin/`、用 javac 现场编译再加载，所以你可以直接改服务器上的
+`.java` 文件，不用搭构建环境、也不用重新打包。**和原版的区别在身份层**：插件名 `LiteBrawl-Custom`、
+数据目录 `plugins/LiteBrawl-Custom/`、根命令只有 `/lbc`（不注册 `/lb`），三样都与原版错开，
+同服安装时不会抢插件名、抢数据目录、抢根命令。**什么时候该用它**：你要按自己服务器改玩法逻辑
+（奖励公式、播报、规则判定）；如果只是想调配置数值，用原版更省事。
 
-玩家点一下就开始，随机丢到地图里一颗绿宝石块上，人人同一套铁装、4 支会自动补充的箭，
-踩到竹马赛克直接死。击杀攒硬币和经验，连杀会被挂赏金，攒够了去商店买药水和外观，
-地图到点自动轮换。自带侧边栏、Tab、全息排行榜、陪练假人、功能 NPC，
-以及一个跑在 8787 端口的本地网页控制台——改配置、看数据、玩家查战绩都不用进游戏。
-
-> 单服设计，不依赖任何第三方插件。SQLite 开箱即用，也支持 MySQL。
+> 上游项目：[DengzaDev/LiteBrawl](https://github.com/DengzaDev/LiteBrawl)。本仓库是 Custom 版，
+> 两个版本共用同一份源码，只在构建 profile 和身份上不同。
 
 ## 目录
 
-- [特性](#特性)
-- [快速开始](#快速开始)
-- [玩法规则](#玩法规则)
-- [命令](#命令)
-- [配置速查](#配置速查)
-- [侧边栏与 Tab](#侧边栏与-tab)
-- [网页控制台](#网页控制台)
-- [热更新](#热更新)
-- [加成与反刷分](#加成与反刷分)
-- [数据存储](#数据存储)
-- [跨服](#跨服)
-- [已知限制](#已知限制)
-- [开发与验证脚本](#开发与验证脚本)
+- [它是什么](#它是什么)
+- [安装](#安装)
+- [改代码](#改代码)
+- [更新（只能冷重启）](#更新只能冷重启)
+- [排障](#排障)
+- [命令与权限](#命令与权限)
+- [常见问题与已知限制](#常见问题与已知限制)
+- [从源码构建](#从源码构建)
+- [项目结构](#项目结构)
 - [许可证](#许可证)
 
-## 特性
+## 它是什么
 
-**玩法**
+Custom 版把「整份业务代码」当成数据下发：
 
-- 随机出生点：读地图里**已存在**的绿宝石块作为出生点，插件不放置任何方块
-- 固定装备：铁剑 + 力量 I 的弓 + 4 箭 + 64 牛排 + 三件铁甲，全部不可损坏
-- 箭袋：射出后 5 秒补回一支，上限 4 支；满袋时禁止拾取，落地 3 秒清除
-- 即死方块：踩到竹马赛克（含台阶/楼梯变体）立刻死亡，站桩不动也会判定
-- 全套保护：禁破坏、禁放置、禁流动、岩浆免伤、除玩家外不刷怪
-- 攻击无冷却（1.8 连点手感）、击退倍率可调、战斗标记期间禁止回大厅
+```
+LiteBrawl-Custom-<版本>.jar
+├── plugin.yml                  启动层是 main（BootPlugin）
+├── com/litebrawl/boot/*.class  启动层：同步 / 编译 / 装载 / 降级 / 命令路由
+├── com/litebrawl/**/*.class    降级备份：bin/ 编译失败时用它，服务器照常启动
+└── lbc/payload/**/*.java       源码载荷：启动时解压到数据目录的 bin/
+```
 
-**经济与排行**
+启动流程：**同步 `bin/` → javac 编译 → 用子优先类加载器装载核心 → 核心接管全部玩法**。
+任何一步失败都往下退一级，最差退到「用 jar 内置 class」，服务器不会因为你的改动起不来。
 
-- 击杀 +5 硬币 +5 经验 +1 金苹果，助杀 +2/+2，死亡不扣钱
-- 等级由累计经验纯函数换算，不另外存一份，避免数值漂移
-- 连杀悬赏：连杀 5 次开始被挂赏金，被别人拿下时全额转给击杀者
-- 反刷分：反复杀同一个人收益按 `0.5^n` 递减，最低 10%
-- 全息排行榜（TextDisplay）左右键切换日/周/月/年/总榜，也可 `/board` 开面板
+和原版对照：
 
-**社交与外观**
+| 项 | 原版 LiteBrawl | LiteBrawl-Custom |
+|---|---|---|
+| jar 文件名 | `LiteBrawl-<版本>.jar` | `LiteBrawl-Custom-<版本>.jar` |
+| 插件名 / 数据目录 | `LiteBrawl` / `plugins/LiteBrawl/` | `LiteBrawl-Custom` / `plugins/LiteBrawl-Custom/` |
+| 根命令 | `/lb`、`/litebrawl` | 只有 `/lbc` |
+| 代码来源 | jar 内置 class | 启动时编译 `bin/` 里的源码；失败降级到 jar 内置 class |
+| 改代码的方式 | 改源码 → 重新打包 → 换 jar | 改 `bin/` 里的 `.java` → 重启服务器 |
+| JDK 要求 | 只在构建时需要 | **运行服务端时也需要**（要有 javac） |
+| 启动开销 | 无编译 | 每次启动多几秒（主线程编译） |
 
-- 组队：邀请制、上限 8 人、队友互相免伤（含箭矢），队长退出自动转交
-- 6 类外观：击杀播报 / 死亡播报 / 击杀特效 / 聊天前缀 / 名字样式 / 称号
-- 头顶铭牌 `[Lv.n]名字[称号]` + 血量条，Tab 同步显示
+玩法本身（随机出生点、固定装备、即死方块、赏金、商店、外观、组队、假人、NPC、加成、
+数据库、网页控制台）与原版完全一致，配置项也一致。
 
-**运营工具**
-
-- 多地图轮换：ORDER 按顺序、VOTE 票选，换图全员回大厅
-- 陪练假人：人数不够自动上线，大师会追人、新手打不出伤害，可静音
-- 功能 NPC：商店 / 外观 / 排行榜，右键打开对应界面，重启自动重生
-- 双倍加成：手动开、每天定时开、或由连杀/在线人数触发
-- 热更新：不重启就能改配置、执行动作、加载新类名的模块
-
-**网页控制台**
-
-- 管理端：开服向导、约 60 项表单、带高亮的 YAML 编辑器、多文件编辑、自动保存、
-  数据库只读浏览、实时仪表盘
-- 玩家端：游戏里 `/link` 拿绑定码，网页上查自己的战绩、换外观
-
-## 快速开始
+## 安装
 
 ### 环境要求
 
 | 项 | 要求 |
 |---|---|
 | 服务端 | Paper 1.21.1 |
-| Java | 21 |
-| 编译 | JDK 21 + Maven |
-| 数据库 | SQLite（内置，默认）或 MySQL（可选） |
+| Java | **JDK 21**（不是 JRE，见下） |
+| 数据库 | SQLite（默认，零配置）或 MySQL（可选） |
 
-### 下载
+**必须是 JDK，不是 JRE。** 编译发生在服务器进程里，用的是 JVM 自带的 javac：
+只有 JRE 时插件会明确提示 `需要 JDK 21`，然后用 jar 内置 class 启动——
+服务器能开、玩法能用，但你对 `bin/` 的任何修改都不生效。
+用 JDK 启动的方式：启动脚本里写 JDK 21 的 `java`，或让 `JAVA_HOME` 指向 JDK 21。
 
-不想自己编译的话，直接从 [Releases](https://github.com/DengzaDev/LiteBrawl/releases/latest)
-下载 `LiteBrawl-x.y.z-Release.jar`，丢进服务器的 `plugins/` 目录即可。
+判断当前跑的是不是 JDK：看启动日志里有没有 `[bin] javac 编译成功` 这一行；
+也可以进游戏执行 `/lbc bin`，输出里 `javac=可用/不可用` 是现场结论。
 
-### 编译
+### 安装步骤
 
-需要 **JDK 21** 和 Maven：
+1. 停服（首次安装可以直接放，替换已有 jar 时务必先停）
+2. 把 `LiteBrawl-Custom-<版本>.jar` 放进服务器的 `plugins/` 目录
+3. 确认服务端是用 **JDK 21** 启动的
+4. 起服。首次启动会创建 `plugins/LiteBrawl-Custom/` 并把源码解压、编译
+5. 检查日志里出现 `核心来源=bin/ 编译产物`（详见[首次启动会发生什么](#首次启动会发生什么)）
+
+产物从本仓库的 **Releases** 页面获取；也可以在本地按[从源码构建](#从源码构建)自己打。
+
+### 和原版共存
+
+Custom 版的插件名、数据目录、根命令都和原版错开，所以两个 jar 可以同时被加载、不会抢命令。
+但**不要指望两套同时运营同一批地图**：
+
+- 两套都会接管世界规则（禁建造、禁流动、不刷怪）、地图轮换计时和假人生成；
+- 两套各自有一份玩家数据（各自的数据目录里）；
+- 两套都想监听 `127.0.0.1:8787`，网页控制台会撞端口。
+
+实际做法：同服只启用一套；想先放着做 A/B 对比，就把其中一套的 jar 移出 `plugins/`，
+别让两套同时跑完整玩法。命令归属也因此很干净：`/lb`、`/litebrawl` 属于原版，`/lbc` 属于 Custom 版。
+
+其它命令（`/maps`、`/map`、`/start`、`/shop` 等）两版都注册：同时装两份时，同一个命令标签只会
+指向最后加载的那份，先加载的那份收不到这些命令——这也是同服只建议装一套的原因之一。
+
+### 首次启动会发生什么
+
+```
+plugins/
+├── LiteBrawl-Custom-<版本>.jar
+└── LiteBrawl-Custom/
+    ├── bin/                    ← 你要改的源码树（com/litebrawl/...）
+    ├── build/classes/          ← 每次启动清空重编，不要手改
+    ├── bin-state.txt           ← 同步基准（自动生成，不要手改）
+    ├── bin-manifest.txt        ← 本次随包下发的 sha256 清单（只读，可核对）
+    ├── config.yml              ← 全部玩法参数，带中文注释
+    ├── messages.yml            ← 播报文案
+    ├── maps.yml / boards.yml / npcs.yml / boost.yml   ← 用到对应功能时写入
+    ├── litebrawl.db            ← SQLite 数据库（用 MySQL 时不生成）
+    ├── HotFix/                 ← .hotfix 配置覆盖包
+    └── backups/                ← /lbc backup now 生成
+```
+
+日志大致长这样（数量随版本变化）：
+
+```
+[LiteBrawl-Custom] [boot] 载荷来源 jar: LiteBrawl-Custom-<版本>.jar
+[LiteBrawl-Custom] [bin] 首次解压 N 个文件到 ...\plugins\LiteBrawl-Custom\bin
+[LiteBrawl-Custom] [bin] bin/ 同步完成（随包 N 个文件）：写入 N，升级覆盖 0，缺失补回 0，保留本地修改 0，无变化 0
+[LiteBrawl-Custom] [bin] javac 编译成功：N 个源文件 → M 个 class，用时 ... ms
+[LiteBrawl-Custom] LiteBrawl-Custom 已启用 · 核心来源=bin/ 编译产物（N 源文件 / M class） · 用时 ... ms
+```
+
+同时会启动网页控制台：`网页管理已启动: http://127.0.0.1:8787/?token=...`。
+**token 不会打进日志**（贴日志求助不会泄露控制面），从 `config.yml` 的 `web.token` 里取。
+需要远程访问就把 `web.bind` 改成 `0.0.0.0`，并在 `web.allowed-hosts` 里写上你实际访问的域名/IP，
+否则请求会被 403。
+
+## 改代码
+
+### 目录结构
+
+`plugins/LiteBrawl-Custom/bin/` 就是一棵标准 Java 源码树，目录层级等于包名：
+
+```
+bin/
+└── com/litebrawl/
+    ├── LiteBrawlPlugin.java      核心入口（extends CoreBase，由启动层装载）
+    ├── game/                     对局、赏金、装备等
+    ├── combat/                   战斗与伤害结算
+    ├── command/                  RootCommand：所有命令的实现
+    ├── data/                     存储与玩家数据
+    ├── map/  board/  shop/  cosmetic/  team/  vote/  bot/  web/  ...
+    └── util/
+```
+
+用任何编辑器都能改；也可以直接把 `bin/` 当作 IDE 的源码根（JDK 21 + Paper API 作依赖）。
+
+### 能改哪些文件
+
+| 位置 | 能否改 | 说明 |
+|---|---|---|
+| `bin/com/litebrawl/**/*.java` | ✅ 可以 | 业务代码，当前 70 余个源文件；改完**重启**生效 |
+| `bin/` 下自己新增的 `.java` | ⚠️ 可以但要留意 | 会一起编译；因为它不随包下发，每次启动会打一行「不是本插件下发的」WARN |
+| `build/` | ❌ 不要改 | 每次启动清空重编 |
+| `bin-state.txt` | ❌ 不要改 | 同步基准，手改会让升级判定错乱 |
+| `config.yml` / `messages.yml` / 其它 yml | ✅ 但不是代码 | 改完 `/lbc reload` 生效；它们不在载荷里，升级不会覆盖 |
+| 启动层 `com/litebrawl/boot/*` | ❌ 改不了 | 不在 `bin/` 里，随 jar 下发；要改只能改源码重新打包 |
+| `plugin.yml` | ❌ 改不了 | 不在 `bin/` 里，它决定插件名、数据目录和命令注册 |
+
+`bin/` 里的代码可以直接 `import` Paper API 和随 jar 打包的依赖（SQLite / MySQL 驱动），
+和官方源码的编译环境一致。
+
+### 改完怎么生效
+
+**保存文件 → 重启服务器。** 没有第二条路：
+
+- `/lbc reload` 只重读配置、重建运行时组件，**不会重新编译** `bin/`；
+- `/lbc bin sync` 只按 jar 重新同步文件，**也不编译**；
+- 真正的编译只发生在启动阶段。
+
+### 怎么验证改动生效
+
+按可靠性从高到低：
+
+1. **看行为**。最省事的第一次练手：`bin/com/litebrawl/command/RootCommand.java` 的 `help()`
+   里，标题还写着 `LiteBrawl`、用法还印着 `/litebrawl ...`。改成你要的文案，重启后
+   游戏里执行 `/lbc help`，看到新标题就证明你改的代码被编译并装载了。
+2. 启动日志里有两行必须同时成立：
+   - `[bin] javac 编译成功：N 个源文件 → M 个 class`（编译通过）
+   - `核心来源=bin/ 编译产物（N 源文件 / M class）`（装的是 bin 版本）
+3. 游戏内 `/lbc bin`：打印插件与根命令、核心来源、同步结果（含被保留的修改）、编译结果与诊断，
+   是本次启动的现场结论。
+4. 如果看到 `核心来源=jar 内置 class（降级）`，说明这次跑的是 jar 里的旧 class——
+   你的改动没有生效，往上看编译错误。
+
+### 回到官方实现
+
+- **单个文件**：删掉 `bin/` 下那个文件，然后重启。启动时会把它按随包版本补回
+  （日志 `文件缺失，已按随包版本补回`），并参与这次编译。
+  也可以先 `/lbc bin sync` 让它立刻补回，但**仍需重启**才会编译。
+- **全部文件**：停服，删掉整个 `bin/` 目录，起服——等同于一次「首次解压」。
+- **只想临时绕开 `bin/`**：把 `config.yml` 的 `custom-bin.enabled` 改成 `false`，
+  插件会完全跳过 `bin/`，直接用 jar 内置 class（身份仍是 Custom、命令仍是 `/lbc`）。
+  适合排查「到底是我改的问题还是插件本身的问题」。
+
+核对某个文件是否被改过：`bin-manifest.txt` 里是本次随包下发的 sha256，Windows 下可以这样比：
+
+```powershell
+Get-FileHash -Algorithm SHA256 plugins\LiteBrawl-Custom\bin\com\litebrawl\util\Msg.java
+```
+
+### 启动层配置项
+
+`config.yml` 里只有三个键影响 `bin/` 机制：
+
+```yaml
+custom-bin:
+  enabled: true    # false = 完全不碰 bin/，直接用 jar 内置 class（排障用）
+  compile: true    # false = 只同步文件，不编译
+  release: '21'    # 编译目标版本，与 pom 的 maven.compiler.release 一致
+```
+
+改完这三个键也要重启才生效（它们在核心启动之前就被读取）。
+
+## 更新（只能冷重启）
+
+**本版不支持热更新改代码。** 改代码只有「改文件 → 重启」；升级再加一步换 jar（停服 → 换 jar → 起服）。
+`/lbc hotfix` 只做配置覆盖（改配置数值、执行命令、加载新类名的模块），碰不到 `bin/` 里的源码，
+也不会触发编译。
+
+### 升级步骤
+
+1. **停服**。不要在运行中替换 jar。
+2. 把旧 jar 从 `plugins/` 移走（不要在同一目录留两份同名插件）。
+3. 放入新版本的 `LiteBrawl-Custom-<版本>.jar`。
+4. 起服，看同步汇总那一行：
+
+   ```
+   [bin] bin/ 同步完成（随包 N 个文件）：写入 0，升级覆盖 X，缺失补回 0，保留本地修改 Y，无变化 Z
+   ```
+
+5. 看紧随其后的 `以下文件保留了你的修改，升级不会覆盖: ...`，逐个决定要不要把新版本的改动合并进去。
+6. 看 `javac 编译成功` 与 `核心来源=bin/ 编译产物`，确认新版本真的装上了。
+
+数据目录（`bin/`、配置、数据库、备份）原地保留，不需要迁移。
+
+### 你的修改会被怎么处理
+
+判定依据是三个哈希：`ship`（本次 jar 里的内容）、`prev`（`bin-state.txt` 里记录的上次随包内容）、
+`local`（磁盘上你现在的内容）。
+
+| 情况 | 动作 | 日志 |
+|---|---|---|
+| 本地文件不存在 | 按随包内容补回 | `文件缺失，已按随包版本补回: <路径>` |
+| 本地 == 本次随包 | 不动（连修改时间都不碰） | 无 |
+| 没有下发记录，且内容不同 | 保留（当成你自己的文件） | `<路径> 已存在且与随包版本不同，保留不动（不是本插件下发的）` |
+| 本地 == 上次随包 | **被新版本覆盖** | `升级覆盖: <路径>` |
+| 本地 != 上次随包（你改过） | **保留你的版本** | `跳过（本地已修改，保留你的版本）: <路径>` |
+
+补充两条：
+
+- **上游删掉的文件不会删你本地的**，只提示一次 `新版本不再包含 <路径>，本地文件已保留（需要的话自行删除）`。
+- 基准始终是「上一次随包下发的内容」，不是「上一次磁盘状态」。所以被保留下来的文件，
+  下一版升级仍然继续保留；而你把文件改回官方内容后，下一版又会自动跟着走。
+
+代价是：**被保留的文件收不到上游的修复**。想拿到新版实现，需要自己合并——
+最直接的办法是把新 jar 里的官方源码解出来对比：
 
 ```bash
-git clone https://github.com/DengzaDev/LiteBrawl.git
-cd LiteBrawl
-mvn -B package
+mkdir payload-check && cd payload-check
+jar xf ../LiteBrawl-Custom-<版本>.jar lbc/payload
+# 然后和 plugins/LiteBrawl-Custom/bin/ 做 diff
 ```
 
-产物：`target/LiteBrawl-1.0.4-Release.jar`。
-SQLite 与 MySQL 驱动已经 shade 进包里，服务器上不需要额外装依赖。
+### 为什么只能冷重启
 
-### 部署
+- **类加载器装进去的类没法卸载。** `bin/` 的编译产物由子优先类加载器装载，JVM 没有
+  「卸载已加载类再用新 class 顶替」的公开途径；重编译后只能靠新进程重新装载。
+- **核心不是「已注册插件」。** 真正的插件实例是启动层的 `BootPlugin`，核心只是它持有的对象。
+  想「重建核心」就得把旧的监听器、旧的定时任务、旧的数据库连接、旧的 world 引用全部收干净，
+  任何一处漏掉都比一次重启危险得多。
+- 所以这里刻意不做假热重载：`/lbc hotfix` 只做配置覆盖（数值调整、执行命令、加载新类名的模块），
+  它既不编译 `bin/`，也替换不了已经装载的类。
 
-1. 把 jar 放进服务器的 `plugins/` 目录
-2. 重启服务器，生成 `plugins/LiteBrawl/config.yml`
-3. 改完配置执行 `/litebrawl reload`（切换存储类型需要重启）
+重启的代价是启动时多几秒编译时间（编译在主线程，见[已知限制](#常见问题与已知限制)），
+换来的是「改了就能生效、不用打包」。
 
-首次启动会自动生成 `web.token` 并把控制台地址打印出来。
+## 排障
 
-### 三步开图
+### 编译失败
 
-地图必须是服务器目录里**真实存在的世界文件夹**，插件不会凭空生成。
-
-```
-/maps create arena1 第一竞技场      # 目录名 arena1，显示名「第一竞技场」
-/map setspawn                       # 站到出生点，把脚下设为出生点
-/map scan                           # 扫描地图里已有的绿宝石块作为出生点
-```
-
-`/map scan` 只读不写。扫描中心是出生点，范围 `spawn.scan-radius`（默认 160 格），
-高度默认覆盖 -64 ~ 320，天空图和洞穴图也能扫到。地图大时临时加大半径：
+日志会逐条给出 `文件:行:列 错误: 原因`，最多 40 条，多出来的汇总成 `还有 N 条错误未显示`：
 
 ```
-/map scan 400
+[LiteBrawl-Custom] [ERROR] [bin] com/litebrawl/chat/MessageService.java:70:26 错误: ')' or ',' expected
+[LiteBrawl-Custom] [ERROR] [bin] bin/ 编译失败 → 本次启动使用 jar 内置 class。按上面列出的「文件:行号」改好 bin/ 里的源码，重启即可。
+[LiteBrawl-Custom] LiteBrawl-Custom 已启用 · 核心来源=jar 内置 class（降级）
 ```
 
-结果缓存在 `maps.yml`。之后玩家进服会拿到大厅物品，右键下界之星（8 号槽）即可进战场。
+- 服务器照常启动，玩法可用，但**你所有 `bin/` 改动都不生效**；
+- 游戏内 `/lbc bin` 能看到同一份诊断清单；
+- 修好文件后重启即可，不需要删 `build/`（每次启动会清空重编）。
 
-## 玩法规则
+### 服务端跑在 JRE 上
 
-| 规则 | 实现 |
-|---|---|
-| 右键快捷栏物品开始 | 进服自动发放「开始游戏」，右键或 `/start` |
-| 随机传送到绿宝石块上方 | 从 `maps.yml` 缓存的出生点里随机取，高度 = 方块 Y + `spawn.y-offset` |
-| 固定装备 | `kit` 段配置，进战场自动穿戴 |
-| 装备不掉耐久 | `setUnbreakable(true)` + 隐藏标记 |
-| 箭 5 秒补 1、上限 4 | 箭是真实物品，射出后按玩家计时补回；满袋禁止拾取 |
-| 踩竹马赛克即死 | 每 0.25 秒轮询脚下与脚部方块，对假人也生效；创造模式会被切回生存再判定 |
-| 禁破坏 / 放置 | 取消 `BlockBreakEvent` / `BlockPlaceEvent`，`litebrawl.bypass.build` 可绕过 |
-| 岩浆不掉血 | `LAVA / FIRE / FIRE_TICK / HOT_FLOOR` 免伤 |
-| 不刷怪 | 取消所有非玩家 `LivingEntity` 生成（盔甲架与 TextDisplay 豁免），启动时清理存档里的旧怪 |
-| 液体不流动 | 取消 `BlockFromToEvent`，火焰蔓延与点燃一并取消 |
-| 击杀奖励 | 死亡结算时给击杀者 `rewards.kill` |
-| 助杀判定 | `assist-window-seconds` 内造成 ≥ `assist-min-damage` 伤害且不是击杀者 |
-| 死亡不扣硬币 | 死亡只累加 `deaths` |
-| 死亡回出生点 | 重设重生点并清空状态，需要重新点「开始」 |
+```
+[bin] 当前 JVM 没有 javac（是 JRE 或裁剪过的运行时）。bin/ 改代码需要 JDK 21 ...
+[bin] 提示：服务器上改 bin/ 需要 JDK 21（不是 JRE）。本次启动使用 jar 内置 class，服务器照常运行。
+```
 
-## 命令
+换成 JDK 21 启动：改启动脚本里的 `java` 路径，或把 `JAVA_HOME` 指向 JDK 21。
+换好之后重启，日志应出现 `javac 编译成功`。
 
-### 玩家
+### 文件被判成「已修改」
+
+症状：明明没动过某个文件，每次启动都打 `跳过（本地已修改，保留你的版本）: <路径>`。常见原因：
+
+- 编辑器把行尾改了（CRLF ↔ LF）或加了 BOM——哈希随之变化；
+- 文件是从别的版本手工拷过来的；
+- `bin-state.txt` 被删过/被改过，同步基准丢了。
+
+处理：
+
+- **想保留现状**：不用管，插件不会再覆盖它；
+- **想换回官方版**：删掉该文件后重启（或 `/lbc bin sync` 补回再重启）；
+- **想确认到底改没改**：用 `bin-manifest.txt` 里的哈希和本地文件比（见上文 PowerShell 示例）。
+
+### 日志关键字对照
+
+| 关键字 | 含义 | 要不要处理 |
+|---|---|---|
+| `[boot] 载荷来源 jar: <文件名>` | 本次读的是哪个 jar 的载荷 | 文件名不对 = 放错了 jar |
+| `[bin] 首次解压 N 个文件` | `bin/` 是新建的 | 正常 |
+| `[bin] bin/ 同步完成（随包 N 个文件）：写入/升级覆盖/缺失补回/保留本地修改/无变化` | 本次同步的五个计数 | 看「升级覆盖」「保留本地修改」是否符合预期 |
+| `[bin] 升级覆盖: <路径>` | 这个文件你没改过，已被新版替换 | 正常 |
+| `[bin] 跳过（本地已修改，保留你的版本）: <路径>` | 这个文件你改过，保留你的 | 想跟进新版就手动合并 |
+| `[bin] 文件缺失，已按随包版本补回: <路径>` | 文件被删了，插件补回来了 | 真想删这个类，得同时改引用它的代码 |
+| `[bin] 新版本不再包含 <路径>，本地文件已保留` | 上游删了这个文件 | 留着通常无害；确认没用到可自行删除 |
+| `[bin] javac 编译成功：N 个源文件 → M 个 class` | 编译通过 | 正常 |
+| `[bin] <文件>:<行>:<列> 错误: ...` | 编译错误定位 | 按行修 |
+| `[bin] bin/ 编译失败 → 本次启动使用 jar 内置 class` | 降级了 | 你的改动本次全部不生效 |
+| `[bin] 提示：服务器上改 bin/ 需要 JDK 21（不是 JRE）` | 没有 javac | 换 JDK |
+| `[bin] bin 版核心在 onEnable 阶段抛异常 → 回退到 jar 内置 class` | 编译过了，但初始化崩了 | 看紧随其后的堆栈 |
+| `[boot] 核心启动失败，插件保持启用但玩法不可用` | bin 版和 jar 版都没起来 | 用 `/lbc bin` 看诊断，修好重启 |
+| `[bin] 本 jar 不含 bin/ 载荷（标准版）` | 这个 jar 没有源码载荷 | 你装的是原版 jar，不是 Custom 版 |
+| `[bin] 已按配置关闭 bin（custom-bin.enabled=false）` | 按配置跳过了 `bin/` | 排障模式，正常 |
+| `核心来源=bin/ 编译产物（N 源文件 / M class）` | 跑的是你改的代码 | 正常 |
+| `核心来源=jar 内置 class（降级）` | 跑的是 jar 里的旧代码 | 改动没生效 |
+
+### 换了 jar 但行为没变
+
+Paper 会把插件重映射到 `plugins/.paper-remapped/`，同名覆盖时偶尔会读到旧的 remap 结果。
+停服后删掉 `plugins/.paper-remapped/`（或给新 jar 用带版本号的文件名）再启动。
+启动层本身也优先从 `plugins/` 里按「插件名 + 版本号」找 jar，就是为了绕开这份副本；
+如果它找不到，会在日志里提示 `[boot] 找不到插件 jar，无法读取 bin/ 载荷`。
+
+### 关键路径在哪里
+
+游戏内 `/lbc bin path` 会直接打印：数据目录、源码目录（`bin/`）、编译产物目录（`build/classes`）、
+同步基准文件（`bin-state.txt`）。
+
+## 命令与权限
+
+### 权限
+
+| 权限 | 默认 | 作用 |
+|---|---|---|
+| `litebrawl.admin` | op | `/lbc`、`/maps`、`/map` 的准入（写在 `plugin.yml` 里，按命令生效） |
+| `litebrawl.bypass.build` | 否 | 永久允许绕过方块保护（临时建造用 `/lbc build`） |
+| `litebrawl.bypass.lethal` | 否 | 免疫即死方块 |
+
+`litebrawl.bypass.build` 不会让你免疫即死方块，两者是分开的。
+
+### 玩家命令
 
 | 命令 | 别名 | 说明 |
 |---|---|---|
 | `/start` | | 进入战场 |
-| `/shop` | | 打开商店（只能在大厅用） |
+| `/shop` | | 打开商店（大厅可用） |
 | `/stats [玩家]` | | 查看战绩 |
 | `/top <kills\|level\|coins\|deaths>` | `/leaderboard`、`/lbboard` | 聊天版排行榜 |
 | `/board` | `/boards`、`/rank` | 排行榜面板，左右键切换时间维度 |
-| `/sb` | | 开关侧边栏记分板 |
-| `/team [create\|accept\|leave\|invite <玩家>]` | | 不带参数打开组队界面 |
+| `/sb` | `/sidebar` | 开关侧边栏记分板 |
+| `/team [create\|accept\|leave\|invite <玩家>]` | | 组队 |
 | `/cosmetic [list\|equip <id>\|off <类型>]` | `/cos` | 管理已购买的外观 |
 | `/spawn` | | 返回出生点（战斗中不可用） |
 | `/vote [地图id]` | `/mapvote` | 给下一张地图投票 |
 | `/play [服务器名]` | `/hub` | 通过代理跳服（需配置 `proxy`） |
 | `/link` | `/bind` | 生成网页面板绑定码 |
 
-### 管理员
+### `/lbc` 子命令
 
-需要 `litebrawl.admin`（默认 op）。`/litebrawl` 可以简写为 `/lb`。
+根命令只有 `/lbc`（原版的 `/lb`、`/litebrawl` 在本版不存在）。
+`/lbc` 与 `/lbc help` 打印帮助；帮助文案里的 `/litebrawl ...` 是上游遗留的写法，
+实际前缀是 `/lbc`（这段文案在 `bin/.../command/RootCommand.java` 的 `help()` 里，可以直接改）。
+
+| 子命令 | 说明 |
+|---|---|
+| `/lbc status` | 一次性看清状态：版本、存储、地图、在线/战场/假人、热更新数、加成数、周期数据保留、TPS |
+| `/lbc reload` | 重载配置（不重新编译代码，切换存储类型需要重启） |
+| `/lbc coins give\|take\|set <玩家> <数量>` | 调整硬币 |
+| `/lbc exp give\|take\|set <玩家> <数量>` | 调整经验 |
+| `/lbc link <玩家名>` | 替玩家代发网页绑定码（离线也行） |
+| `/lbc backup now\|list` | 完整备份（配置 + 数据库）/ 查看已有备份 |
+| `/lbc build` | 开关建造模式（默认关闭，重启重置） |
+| `/lbc bot spawn [数量]` / `clear` / `count` | 手动控制陪练假人 |
+| `/lbc npc set <shop\|cosmetic\|board>` / `move` / `remove` / `name <名字>` / `skin <玩家>` / `list` | 功能 NPC（`board` 是排行榜 NPC；用法提示里只写了前两种） |
+| `/lbc boost start <coins\|exp\|both> <秒> [倍率] [玩家,...]` | 开启加成 |
+| `/lbc boost stop <coins\|exp\|both>` / `info` | 关闭 / 查看加成 |
+| `/lbc boost schedule add <HH:mm> <coins\|exp\|both> <秒> [倍率]` / `list` / `remove <id>` | 每天定时加成 |
+| `/lbc hotfix ...` | 配置覆盖包（上游遗留能力）：只能改配置数值 / 执行命令 / 加载新类名的模块，**不能改 `bin/` 源码、不编译** |
+| `/lbc bin` = `/lbc bin status` | 载荷诊断：核心来源、同步结果、编译结果与诊断、保留的修改（`payload`、`diag` 是它的同义写法） |
+| `/lbc bin sync` | 按 jar 重新同步 `bin/`（只同步、不编译；改过的文件不会被覆盖） |
+| `/lbc bin path` | 数据目录 / 源码目录 / 编译产物 / 同步基准四个路径 |
+
+`/lbc bin` 由启动层直接处理，所以即使核心没起来（编译失败、初始化异常）也能用它看诊断。
+
+### 地图命令
+
+需要 `litebrawl.admin`。
 
 | 命令 | 说明 |
 |---|---|
-| `/maps create <目录名> <显示名>` | 把服务器里的世界注册为地图 |
-| `/maps list` / `/maps select <id>` | 列出 / 切换当前地图 |
-| `/maps delete <id>` | 删除地图注册（**不删世界文件**） |
-| `/map setspawn` | 把脚下设为当前地图出生点 |
-| `/map scan [半径]` | 重新扫描出生方块 |
+| `/maps create <目录名> <显示名>` | 把服务器里已存在的世界注册为地图 |
+| `/maps list` / `/maps select <id>` / `/maps delete <id>` | 列出 / 切换 / 删除注册（不删世界文件） |
+| `/map setspawn [地图id]` | 把脚下设为当前地图出生点 |
+| `/map scan [半径]` | 重新扫描地图里已有的出生方块（只读，默认半径 160） |
 | `/map info` | 当前地图信息 |
-| `/map bar set\|remove\|list <榜单>` | 全息排行榜 |
 | `/map next` | 立刻切到下一张地图 |
-| `/litebrawl reload` | 重载配置 |
-| `/litebrawl coins give\|take\|set <玩家> <数量>` | 调整硬币 |
-| `/litebrawl exp give\|take\|set <玩家> <数量>` | 调整经验 |
-| `/litebrawl status` | 一次性看清服务端状态（排查用） |
-| `/litebrawl link <玩家名>` | 替玩家代发网页绑定码（离线也行） |
-| `/litebrawl backup now\|list` | 完整备份（配置 + 数据库）/ 查看已有备份 |
-| `/lb bot spawn [数量]` / `clear` / `count` | 手动控制陪练假人 |
-| `/lb npc set <shop\|cosmetic\|board>` | 在脚下创建功能 NPC |
-| `/lb npc move` / `remove` / `name <名字>` / `skin <玩家>` / `list` | 操作最近的 NPC |
-| `/lb boost start <coins\|exp\|both> <秒> [倍率] [玩家,...]` | 开启加成 |
-| `/lb boost stop <coins\|exp\|both>` / `info` | 关闭 / 查看加成 |
-| `/lb boost schedule add\|list\|remove` | 每天定时的加成 |
-| `/lb hotfix ...` | 热更新，见[下文](#热更新) |
+| `/map bar set\|remove\|list <榜单>` | 全息排行榜 |
 
-## 配置速查
+开图三步：`/maps create <目录名> <显示名>` → `/map setspawn` → `/map scan`。
+地图必须是服务器目录里真实存在的世界文件夹，插件不会凭空生成。
 
-配置分三个文件，改完都能用 `/litebrawl reload` 生效：
+## 常见问题与已知限制
 
-| 文件 | 内容 |
-|---|---|
-| `config.yml` | 全部玩法与系统参数，每一段都有中文注释 |
-| `messages.yml` | 击杀 / 死亡 / 连杀播报文案与武器名 |
-| `maps.yml`、`boards.yml`、`npcs.yml`、`boost.yml` | 由命令生成的数据文件 |
+**已知限制**
 
-### 初始装备 `kit`
+- **不能热重载代码。** 改 `bin/` 必须重启；`/lbc reload` 只重载配置。
+- **可改范围是 `com.litebrawl.*` 的业务代码。** 启动层（`com/litebrawl/boot/*`）和 `plugin.yml`
+  不在载荷里，改不了；要改它们只能改源码重新打包。
+- **编译在主线程做，启动会慢几秒。** 当前规模是 70 余个源文件 → 上百个 class，
+  每次启动都要重新编译一遍（`build/classes` 每次清空）。这是启动成本，不是运行期成本。
+- **新增的 `.java` 不属于随包文件。** 会参与编译，但每次启动都会打一行「不是本插件下发的」。
+- **核心不是「已注册插件」。** `PluginManager.getPlugin("LiteBrawl-Custom")` 拿到的是启动层实例；
+  第三方插件如果按插件实例/插件名做判断，需要留意这一层包装。
+  事件监听、调度器、配置、数据目录都由启动层委托，正常玩法不受影响。
+- **启动层是按 Paper 1.21.1 的 `Plugin` 接口实现的。** 升级 Paper 大版本时若接口新增方法，
+  需要跟着补委托方法（构建期就会编译失败，是好事）。
+- **同服装两套会互相干扰**：世界规则、地图轮换、网页端口都会冲突，只建议启用一套。
+- **Paper remap 缓存**：同名 jar 覆盖时可能读到旧副本，见[排障](#换了-jar-但行为没变)。
 
-默认不戴头盔，铁甲 + 铁剑 + 力量 I 的弓 + 4 箭 + 64 熟牛排，全部不可损坏。
+**常见问题**
 
-```yaml
-kit:
-  helmet: NONE
-  arrows: 4
-  arrow-regen-seconds: 5   # 每 5 秒补一支
-  max-arrow-bonus: 2       # 商店箭袋扩容最多加到 4+2=6
-  unbreakable: true
+- *改完没生效？* 先确认重启了，再看日志是 `编译成功 + bin/ 编译产物` 还是 `编译失败 → 降级`。
+- *升级会不会冲掉我的改动？* 不会，改过的文件会被保留；反过来它也收不到上游修复，需要手动合并。
+- *能不能只用 JRE？* 服务器能跑、玩法能用，但改代码不生效（每次启动都降级到 jar 内置 class）。
+- *能不能当原版用？* 可以，把 `custom-bin.enabled` 设为 `false`，但命令仍然是 `/lbc`、数据目录仍然是 Custom 版。
+- *`/lbc help` 里为什么印着 `/litebrawl`？* 上游文案没改，属于可以拿来做第一次练手改动的地方。
+- *多台服务器能共用一份 `bin/` 吗？* 不能，`bin/` 在各自的数据目录里，需要各自部署和修改。
+
+## 从源码构建
+
+需要 **JDK 21** 和 Maven。两个构建目标共用同一份源码，差别只有身份与载荷：
+
+```bash
+mvn -B package                # 标准版：target/LiteBrawl-<版本>.jar（无载荷、名字 LiteBrawl、/lb）
+mvn -B package -Pcustom-bin   # Custom 版：target/LiteBrawl-Custom-<版本>.jar（带 lbc/payload 载荷、名字 LiteBrawl-Custom、/lbc）
 ```
 
-`kit-layouts` 提供 `default` / `archer` / `melee` 三种物品栏排列，玩家在个人设置界面里切换。
-
-### 出生点与即死方块 `spawn`
-
-```yaml
-spawn:
-  block: EMERALD_BLOCK     # 出生方块
-  lethal-blocks: [BAMBOO_MOSAIC, BAMBOO_MOSAIC_SLAB, BAMBOO_MOSAIC_STAIRS]
-  lethal-affects-bots: true
-  y-offset: 2
-  scan-radius: 160
-  scan-y-min: -64
-  scan-y-max: 320
-```
-
-写基础方块名时，它的台阶 / 楼梯变体会自动一起生效。
-
-### 奖励与悬赏 `rewards` / `bounty`
-
-```yaml
-rewards:
-  kill:   { coins: 5, exp: 5, golden-apples: 1 }
-  assist: { coins: 2, exp: 2 }
-  assist-window-seconds: 8
-  assist-min-damage: 4.0
-
-bounty:
-  enabled: true
-  min-killstreak: 5   # 连杀 5 次后开始被挂赏金
-  base: 20            # 第一次悬赏 20
-  per-kill: 10        # 之后每多杀一人 +10
-```
-
-赏金存在内存里，重启清零——刻意不落库，避免悬赏变成长期负担。掉线不清空（防止重连躲悬赏），
-但下线期间不能被击杀。
-
-### 地图轮换 `rotation`
-
-```yaml
-rotation:
-  enabled: true
-  seconds: 600
-  announce-seconds: 30
-  mode: ORDER   # ORDER 按注册顺序；VOTE 切到票数最高的地图
-```
-
-换图时所有在线玩家回到新地图出生点并回到大厅状态，需要重新点「开始」，
-避免带着上一张图的装备被传送。注册少于 2 张图时不启用。
-
-### 等级与名字 `level` / `display`
-
-```yaml
-level:
-  base-exp: 100     # 升到 2 级需要 100 经验
-  growth: 1.35      # 每级需求 = base-exp * growth^(等级-1)
-  max-level: 50
-
-display:
-  nametag-level: true          # 头顶显示 [Lv.n]
-  title-suffix: " <yellow>[%title%]</yellow>"
-  health:
-    enabled: true              # 头顶与 Tab 的血量条
-    max-hearts: 10
-```
-
-等级不入库，由累计经验换算，避免两处数值漂移。
-
-### 商店 `shop`
-
-14 件默认商品，价格按「一次击杀 = 5 硬币」定的：
-
-| 道具 | 价格 | 说明 |
-|---|---|---|
-| 金苹果 ×1 | 5 | 回血 + 抗性 |
-| 迅捷药水 | 8 | 速度 I · 20 秒 |
-| 治疗药水 | 10 | 立即回 4 颗心 |
-| 末影珍珠 ×1 | 15 | 位移，追击 / 逃命 |
-| 箭袋扩容 | 20 | 箭上限 +1，**死亡后失效** |
-| 力量药水 | 18 | 力量 I · 8 秒 |
-| 金色聊天前缀 | 40 | 聊天名前的金色标记 |
-| 灵魂播报 | 40 | 阵亡文案 |
-| 金色名字 | 50 | Tab 与聊天名字变金色 |
-| 撕裂播报 | 60 | 击杀文案 |
-| 富可敌国（称号） | 60 | 名字后显示 [富可敌国] |
-| 不死图腾特效 | 80 | 击杀时绽放图腾粒子 |
-| 杀戮之王（称号） | 80 | 名字后显示 [杀戮之王] |
-| 渐变名字 | 120 | Tab 与聊天的渐变名字 |
-
-加新道具不用改代码，往 `shop.items` 里加一段即可：
-
-```yaml
-shop:
-  items:
-    my_item:
-      slot: 17
-      material: GOLDEN_APPLE
-      amount: 1
-      price: 12
-      name: "<gold>某个道具</gold>"
-      lore: [ "<gray>价格：<gold>%price%</gold> 硬币</gray>" ]
-      # potion-effect: SPEED / duration: 400 / amplifier: 0
-```
-
-**商店是「先下单、下场发放」**：大厅买的东西不进背包，等下次点「开始」时和装备一起发，
-避免大厅囤货。
-
-### 外观 `cosmetics`
-
-6 类外观，定义在 `cosmetics.items`，用 `special: cosmetic` 在商店出售：
-
-| 类型 | 作用 | 默认 id |
-|---|---|---|
-| `KILL_MESSAGE` | 击杀播报换成自己的文案 | `kill_blood` |
-| `DEATH_MESSAGE` | 阵亡播报换成自己的文案 | `death_soul` |
-| `KILL_EFFECT` | 击杀时放粒子 + 音效 | `effect_totem` |
-| `CHAT_EFFECT` | 聊天名字前的专属前缀 | `chat_gold` |
-| `NAME_STYLE` | Tab / 聊天名字样式（头顶只能纯色） | `name_gold`、`name_rainbow` |
-| `TITLE` | 名字后的 `[称号]` | `title_slayer`、`title_tycoon` |
-
-已购买的外观落在玩家数据的 `cosmetics` 列，换服、重登都还在。
-
-### 复活保护 `protection`
-
-```yaml
-protection:
-  seconds: 3          # 进场后 3 秒免伤，0 = 关闭
-  block-dealing: true # 保护期内也打不出伤害，防止贴脸输出
-```
-
-侧边栏可用 `%protection%` 显示剩余秒数。
-
-### 战斗手感 `combat`
-
-```yaml
-combat:
-  no-attack-cooldown: true
-  attack-speed: 1024.0        # 拉到很高 = 没有 1.9+ 攻击间隔
-  knockback-multiplier: 1.0   # 0.5 减半、1.5 加强
-  tag-seconds: 15             # 战斗标记时长，期间禁止 /spawn、回大厅、开商店
-  arrow-ground-seconds: 3     # 落地箭矢清除时间
-```
-
-### 假人 `bots`
-
-```yaml
-bots:
-  enabled: true
-  auto: true
-  min-players: 3      # 在线少于 3 人时自动上假人
-  count: 4
-  master-percent: 50  # 一半大师、一半新手
-  master-damage: 4.0  # 新手固定 0
-  silent: true
-  respawn: true
-  respawn-seconds: 5
-```
-
-假人是带玩家皮肤的僵尸，装备与真人一致。大师会主动追人；新手不设目标、伤害被取消。
-击杀奖励：大师 +2/+2，新手 +1/+1。
-
-### 组队与大厅物品 `team` / `lobby-items`
-
-| 槽位 | 物品 | 作用 |
-|---|---|---|
-| 8 | 下界之星 | 开始游戏 |
-| 7 | 指南针 | 组队界面 |
-| 6 | 箱子 | 物品商店（仅大厅可用） |
-| 5 | 绿宝石 | 外观商城 |
-| 4 | 红石 | 返回大厅 / 跳服 |
-| 3 | 比较器 | 设置（记分板、Tab、战斗提示） |
-| 2 | 命名牌 | 个人设置（物品栏排列、假人开关、外观切换） |
-
-## 侧边栏与 Tab
-
-侧边栏每秒刷新，`/sb` 自己开关。每行都在 `scoreboard.lines` 里，支持这些占位符：
-
-| 占位符 | 含义 | 占位符 | 含义 |
-|---|---|---|---|
-| `%player%` | 玩家名 | `%alive%` | 在战场人数 |
-| `%status%` | 在场 / 待机 | `%health%` | 当前血量 |
-| `%level%` `%exp%` | 等级 / 累计经验 | `%arrows%` `%arrows_max%` | 箭袋 |
-| `%coins%` | 硬币 | `%bounty%` `%streak%` | 悬赏 / 连杀 |
-| `%kills%` `%deaths%` `%assists%` `%kd%` | 战绩 | `%protection%` | 保护剩余秒数 |
-
-最多 15 行，`" "`（一个空格）就是空行，`footer` 会接在 `lines` 后面。
-Tab 列表支持 `%player% %online% %map% %countdown% %alive%`。
-
-> 实现细节：每行用一个纯颜色码字符串当 entry（客户端看不见），真实文字放在 Team 前缀里，
-> 刷新时只改前缀和分值，不会重建记分板、也不会闪。
-
-## 网页控制台
-
-插件内置一个 HTTP 服务（`com.sun.net.httpserver`，无第三方依赖），默认只监听 `127.0.0.1:8787`。
-
-### 管理端
-
-首次启动生成 `web.token`，控制台会打印完整地址并尝试自动打开浏览器：
-
-```
-http://127.0.0.1:8787/?token=<web.token>
-```
-
-| 功能 | 说明 |
-|---|---|
-| 开服向导 | 5 步填完即可开玩，每步都能回来改 |
-| 表单分区 | 约 60 个常用配置项，不用手写 YAML |
-| YAML 编辑器 | 行号、语法高亮、搜索、大纲 |
-| 多文件编辑 | `config.yml` / `messages.yml` / `maps.yml` / `boards.yml` / `boost.yml` / `npcs.yml` |
-| 保存保护 | 保存前先校验 YAML，写坏不会覆盖；保存后自动触发对应重载 |
-| 自动保存 | 勾上后停手 1.2 秒自动写盘 |
-| 数据库浏览 | 按击杀 / 硬币 / 经验 / 死亡 / 助杀翻排行（列名白名单，不接受任意 SQL） |
-| 实时状态 | 在线人数、当前地图、假人、TPS、生效中的加成 |
-
-所有 `/api/*` 都要 token。要外网访问就把 `web.bind` 改成 `0.0.0.0`，并自己做防火墙。
-
-### 玩家面板
-
-玩家在游戏里 `/link` 拿到 6 位绑定码（5 分钟有效），打开 `http://<服务器>:8787/me` 输码，
-换一个 12 小时有效的玩家 token，之后可以查自己的战绩、装备或卸下已拥有的外观。
-
-管理员用 `/litebrawl link <玩家名>` 可以替玩家代发码，适合「玩家说绑不上」的排查。
-
-> 玩家 token 与管理端 token 是两套东西：玩家只能读自己的数据、只能动自己的外观，
-> 碰不到服务器配置和数据库。
-
-## 热更新
-
-`plugins/LiteBrawl/HotFix/*.hotfix`（其实是 zip）可以在不重启的情况下改变行为。v2 格式：
-
-```yaml
-id: balance-tweak
-api: 2
-description: 平衡性调整
-enabled: true
-requires: "1.4"              # 主版本不匹配就拒绝加载
-load-after: [other-id]       # 依赖
-rules:                       # 覆盖 config.yml 的键，立刻生效
-  bounty.base: "+15"         # +N / -N 在现有值上增减
-  kit.arrow-regen-seconds: 3 # 直接写值 = 覆盖
-  some.old.key: remove       # 删掉这个键
-actions:                     # 加载后执行一次
-  - "console:say hotfix applied"
-  - "broadcast:<gold>热更新已生效</gold>"
-module: com.example.MyPatch  # 可选：新类名的模块（独立 ClassLoader）
-options:
-  foo: bar
-```
-
-| 命令 | 作用 |
-|---|---|
-| `/lb hotfix <文件名>` | 应用（不带扩展名也行） |
-| `/lb hotfix list` | 列出已加载的（描述、规则数、是否含模块） |
-| `/lb hotfix info <id>` | 详情：来源、加载时间、每一条覆盖的键值 |
-| `/lb hotfix check <文件名>` | **只校验不加载** |
-| `/lb hotfix reload <id>` | 卸载后重新加载 |
-| `/lb hotfix reloadall` | 重新加载全部 |
-| `/lb hotfix export <id>` | 把当前覆盖导出成新 `.hotfix`（固化调好的数值） |
-| `/lb hotfix unload <id>` | 卸载并**还原被覆盖的配置** |
-
-支持的动作：`console:<命令>`、`broadcast:<文本>`、`title:<主>|<副>`、`sound:<音效名>`。
-
-**能力边界（JVM 限制，不是实现取巧）**：能热改配置、执行命令、加载**新类名**的模块；
-不能替换已经加载过的类（比如改 `GameService` 的逻辑），那种必须重启。
-
-## 加成与反刷分
-
-### 双倍加成 `boost`
-
-三种开启方式：`/lb boost start` 手动、`/lb boost schedule add` 每天定时、以及配置里的触发器。
-
-```yaml
-boost:
-  triggers:
-    killstreak:
-      enabled: true
-      streak: 10        # 有人连杀 10 次时自动开
-      seconds: 300
-      multiplier: 2.0
-      once: true
-      types: [ coins, exp ]
-    player-count:
-      enabled: false
-      count: 8          # 在线满 8 人时开
-      seconds: 600
-      multiplier: 2.0
-      types: [ coins, exp ]
-```
-
-### 反刷分 `anti-farm`
-
-```yaml
-anti-farm:
-  enabled: true
-  window-seconds: 600   # 窗口内反复杀同一个人
-  decay: 0.5            # 第 2 次 50%、第 3 次 25%
-  min-factor: 0.1       # 最低保留 10% 收益
-```
-
-## 数据存储
-
-```yaml
-storage:
-  type: SQLITE            # 或 MYSQL
-  save-interval-seconds: 300
-  mysql:
-    host: 127.0.0.1
-    port: 3306
-    database: litebrawl
-    table: litebrawl_profiles
-```
-
-- `SQLITE`（默认）：`plugins/LiteBrawl/litebrawl.db`，零配置
-- `MYSQL`：表会自动 `CREATE TABLE IF NOT EXISTS`
-- **切换存储类型需要重启**，`/litebrawl reload` 不会重建连接
-
-表结构：
-
-```sql
-uuid        VARCHAR(36) PRIMARY KEY,
-name        VARCHAR(32),
-coins       BIGINT,
-experience  BIGINT,
-kills       INT,
-deaths      INT,
-assists     INT,
-updated_at  BIGINT,
-cosmetics   VARCHAR(512) NOT NULL DEFAULT '',   -- 已拥有 + 已装备
-settings    VARCHAR(512) NOT NULL DEFAULT ''    -- 个人开关
-```
-
-周期榜（日 / 周 / 月 / 年）单独一张 `litebrawl_profiles_period` 表，按 `period_key` 分区，
-不会污染总榜数据。
-
-周期数据会不断累积，插件**每 6 小时自动清理一次**结束时间超过
-`storage.period-retention-days`（默认 180 天）的历史周期；判断用的是周期的**结束**时间，
-所以当前正在累积的那一期永远保留（年榜不会在年中把自己删掉）。设为 `0` 关闭清理，
-`/litebrawl status` 能看到当前生效的保留天数。
-
-### 自动备份
-
-```yaml
-backup:
-  enabled: true
-  interval-hours: 24    # 每 24 小时一次；0 = 只手动备份
-  keep: 10              # 只保留最近 10 份
-  include-database: true
-```
-
-备份打到 `plugins/LiteBrawl/backups/` 下的 zip，内容是 6 个配置文件 + 数据库快照。
-数据库用 SQLite 的 `VACUUM INTO` 导出，**服务器运行中也能拿到一致的副本**，
-不需要停服。手动 `/litebrawl backup now`，查看 `/litebrawl backup list`。
-MySQL 模式不会导出数据库（进程内无法安全导出），需要的话请用 `mysqldump`。
-
-## 跨服
-
-当前默认 `proxy.mode: NONE`，即单服运行。跨服跳转已经实现 Bungee 插件消息通道：
-
-```yaml
-proxy:
-  mode: BUNGEE          # NONE / BUNGEE
-  default: lobby        # /play 不带参数时跳这里
-  servers: [ lobby, brawl1 ]
-```
-
-Velocity 需要在 `velocity.toml` 里开启 `bungee-plugin-message-channel = true`。
-玩家信息转发（`modern` 模式）是另一件事，配法见 PaperMC 文档。
-
-## 已知限制
-
-- `/map scan` 是主线程分帧扫描（每 tick 3 个 chunk），半径开很大时会占用 tick 时间，
-  建议单次不要超过 300
-- 方块保护对所有人生效，建造请用 `litebrawl.bypass.build`；**这个权限不会**让你免疫即死方块，
-  免疫要单独给 `litebrawl.bypass.lethal`（默认关闭）
-- 头顶铭牌无法做渐变（客户端只接受单个队伍颜色），`NAME_STYLE` 的渐变只在 Tab 和聊天里生效
-- 热更新不能替换已加载的类
-- 升级插件时注意 Paper 的 remap 缓存：新 jar 用**同一个文件名**时，服务端可能复用
-  `plugins/.paper-remapped/` 里的旧缓存（日志不再出现 `Remapping plugin ...`），
-  表现是「换了 jar 但行为没变」。改文件名或先停服删掉那个缓存
-
-## 开发与验证脚本
-
-`tools/` 里是开发期用的离线校验脚本，不参与打包：
+- 两个 profile 各自声明资源目录：Custom 版额外把 `src/main/java`（排除 `com/litebrawl/boot/**`）
+  复制到 jar 的 `lbc/payload/`，并使用 `src/custom/resources/plugin.yml` 作为身份。
+- 切换 profile 建议带 `clean`：Maven 不会自动清掉另一种模式复制进 `target/classes` 的资源。
+  即使忘了 clean 也不会把载荷混进标准版 jar——标准版在 jar 插件层显式排除了 `lbc/**`。
+- `mvn test` 跑单元测试（只覆盖不依赖服务端运行时的纯逻辑）。
+
+`tools/` 里是开发期用的离线校验脚本（不参与打包），主要有：
 
 | 脚本 | 作用 |
 |---|---|
-| `YamlSmoke.java` | 用 snakeyaml 校验 `config.yml`，检查商品数量与关键段 |
-| `StorageCheck.java` | 校验 SQLite 列顺序与迁移 SQL |
-| `SqlSmoke.java` | 造临时库跑一遍读写往返 |
-| `DbSeed.java` / `DbPurge.java` / `DbTables.java` / `DbCheck.java` | 造测试数据、清测试数据、看表结构 |
-| `ChatFormatCheck.java` | 离线渲染聊天格式，确认 MiniMessage 标签不泄漏 |
-| `HealthCheck.java` | 离线渲染血量条 |
-| `WebCheck.cjs` | 校验 `web/index.html` 的内联 JS 语法与高亮函数 |
+| `YamlSmoke.java` | 校验 `config.yml` 结构与关键段 |
+| `StorageCheck.java` / `SqlSmoke.java` | 校验 SQLite 列顺序、跑一遍读写往返 |
+| `DbSeed.java` / `DbPurge.java` / `DbTables.java` / `DbCheck.java` | 造/清测试数据、看表结构 |
+| `ChatFormatCheck.java` / `HealthCheck.java` | 离线渲染聊天格式与血量条 |
+| `WebCheck.cjs` | 校验 `web/index.html` 的内联 JS 语法 |
 | `rcon.ps1` | 极简 RCON 客户端，方便脚本化下发命令 |
 
-跑法示例（不需要启动服务端）：
+## 项目结构
 
-```bash
-java -cp ~/.m2/repository/org/yaml/snakeyaml/2.2/snakeyaml-2.2.jar \
-     tools/YamlSmoke.java src/main/resources/config.yml
-node tools/WebCheck.cjs
 ```
+src/main/java/com/litebrawl/
+├── boot/          启动层：BootPlugin（真插件）/ CoreBase（Plugin 委托）/ PayloadSync（同步）
+│                  / SourceCompiler（javac）/ CoreClassLoader（子优先装载）/ LbcCommand（/lbc 路由）
+├── LiteBrawlPlugin.java   核心入口（extends CoreBase，由 bin/ 编译产物提供）
+├── game/ combat/ command/ data/ map/ board/ shop/ cosmetic/ team/ vote/      玩法与业务
+├── bot/ npc/ boost/ hotfix/ web/ display/ ui/ chat/ scoreboard/ settings/ util/
+src/main/resources/            config.yml / messages.yml / web/ （两版共用）
+src/custom/resources/plugin.yml  Custom 版身份（名字、命令）
+docs/                          设计与改造记录
+tools/                         开发期离线校验脚本
+```
+
+设计细节与实现取舍见 `docs/` 下的记录（其中的文件/class 数量是当时的基线，会随版本变化）。
 
 ## 许可证
 
-[MIT](LICENSE)。
-
-第三方依赖遵循各自的协议，本项目只在编译期引用 / 打包分发，不改动它们的源码：
+[MIT](LICENSE)。第三方依赖遵循各自协议，本项目只在编译期引用或打包分发：
 
 | 依赖 | 用途 | 是否打包进 jar |
 |---|---|---|
-| Paper API | 服务端接口 | 否（编译期 `provided`） |
-| Adventure | MiniMessage 文本渲染 | 否（Paper 自带） |
-| snakeyaml | YAML 解析 | 否（Paper 自带，经 Bukkit API 使用） |
+| Paper API | 服务端接口 | 否（`provided`） |
+| Adventure / snakeyaml | 文本渲染 / YAML | 否（Paper 自带） |
 | sqlite-jdbc | SQLite 驱动 | 是 |
 | mysql-connector-j | MySQL 驱动 | 是 |
