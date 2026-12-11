@@ -1,7 +1,6 @@
 package com.litebrawl.hotfix;
 
 import com.litebrawl.command.RootCommand;
-import org.bukkit.configuration.file.FileConfiguration;
 import org.bukkit.configuration.file.YamlConfiguration;
 import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Test;
@@ -13,7 +12,6 @@ import java.io.OutputStream;
 import java.nio.charset.StandardCharsets;
 import java.nio.file.Files;
 import java.nio.file.Path;
-import java.util.ArrayList;
 import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;
@@ -39,64 +37,6 @@ import static org.junit.jupiter.api.Assertions.assertTrue;
  * </ol>
  */
 class CustomHotfixTest {
-
-    /** 假宿主：配置改动只落在内存里，不依赖服务端。 */
-    static final class FakeHost implements HotfixLoader.Host {
-        private final Path dataFolder;
-        private final FileConfiguration config = new YamlConfiguration();
-        final List<String> logs = new ArrayList<>();
-        final List<String> warnings = new ArrayList<>();
-
-        FakeHost(Path dataFolder) throws IOException {
-            this.dataFolder = dataFolder;
-            Files.createDirectories(dataFolder);
-        }
-
-        @Override
-        public Path dataFolder() {
-            return dataFolder;
-        }
-
-        @Override
-        public FileConfiguration config() {
-            return config;
-        }
-
-        @Override
-        public void applyOverrides(Map<String, Object> overrides) {
-            if (overrides == null) {
-                return;
-            }
-            for (Map.Entry<String, Object> entry : overrides.entrySet()) {
-                config.set(entry.getKey(), entry.getValue());
-            }
-        }
-
-        @Override
-        public void reloadRuntime() {
-            // 测试里不重建运行时
-        }
-
-        @Override
-        public void log(String message) {
-            logs.add(message);
-        }
-
-        @Override
-        public void warn(String message) {
-            warnings.add(message);
-        }
-
-        @Override
-        public com.litebrawl.LiteBrawlPlugin plugin() {
-            return null;
-        }
-
-        @Override
-        public String pluginVersion() {
-            return "1.1.1";
-        }
-    }
 
     private static YamlConfiguration configWith(String level, boolean allowCodePatches) {
         YamlConfiguration config = new YamlConfiguration();
@@ -200,7 +140,7 @@ class CustomHotfixTest {
     @Test
     @DisplayName("Custom 版：含 .class 的补丁包被拒绝，且理由写明是 Custom 版不支持")
     void classPatchIsRejectedInCustom(@TempDir Path temp) throws IOException {
-        FakeHost host = new FakeHost(temp);
+        HotfixTestSupport.FakeHost host = new HotfixTestSupport.FakeHost(temp);
         HotfixPolicy policy = HotfixPolicy.from(configWith("permissive", true),
                 temp, true, "Custom 判定");
         HotfixLoader loader = new HotfixLoader(host, policy);
@@ -218,7 +158,7 @@ class CustomHotfixTest {
     @Test
     @DisplayName("Custom 版：闸门在加载器这一层——策略被改成允许代码补丁也仍然拒绝")
     void loaderGateDoesNotDependOnPolicyFlag(@TempDir Path temp) throws IOException {
-        FakeHost host = new FakeHost(temp);
+        HotfixTestSupport.FakeHost host = new HotfixTestSupport.FakeHost(temp);
         // 伪造一个「允许代码补丁」的策略：模拟将来有人改坏了策略构造（让配置真能翻开开关），
         // 或者有人直接拿一个别的策略对象构造加载器。加载器这一层必须仍然拦得住。
         HotfixPolicy policy = HotfixPolicy.from(configWith("permissive", true),
@@ -238,7 +178,7 @@ class CustomHotfixTest {
     @Test
     @DisplayName("Custom 版：manifest 声明 module 但包里没有 .class 也被拒绝（不留第三个 class 来源）")
     void declaredModuleIsRejectedInCustom(@TempDir Path temp) throws IOException {
-        FakeHost host = new FakeHost(temp);
+        HotfixTestSupport.FakeHost host = new HotfixTestSupport.FakeHost(temp);
         HotfixPolicy policy = HotfixPolicy.from(configWith("permissive", true),
                 temp, true, "Custom 判定");
         HotfixLoader loader = new HotfixLoader(host, policy);
@@ -265,7 +205,7 @@ class CustomHotfixTest {
     @Test
     @DisplayName("Custom 版：纯声明式补丁（L1）正常加载")
     void declarativePatchStillLoadsInCustom(@TempDir Path temp) throws IOException {
-        FakeHost host = new FakeHost(temp);
+        HotfixTestSupport.FakeHost host = new HotfixTestSupport.FakeHost(temp);
         HotfixPolicy policy = HotfixPolicy.from(configWith("balanced", true),
                 temp, true, "Custom 判定");
         HotfixLoader loader = new HotfixLoader(host, policy);
@@ -284,7 +224,7 @@ class CustomHotfixTest {
     @Test
     @DisplayName("热更新目录落在数据目录下的 HotFix/，不与 bin/、build/ 冲突")
     void hotfixFolderIsIsolatedFromBin(@TempDir Path temp) throws IOException {
-        FakeHost host = new FakeHost(temp);
+        HotfixTestSupport.FakeHost host = new HotfixTestSupport.FakeHost(temp);
         HotfixPolicy policy = HotfixPolicy.from(configWith("balanced", true),
                 temp, true, "Custom 判定");
         HotfixLoader loader = new HotfixLoader(host, policy);

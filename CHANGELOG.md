@@ -14,9 +14,10 @@
 **Custom 版的硬限制：只提供 L1 声明式热更新，L2 代码补丁（`.class`）强制禁用。**
 改代码走 `bin/`（冷重启），热更新只做数值与临时活动。
 
-单元测试从 251 个增加到 **359 个**（新增 `HotfixWiringTest` 17 例 + `CustomHotfixTest` 13 例：
-默认关闭、老键被忽略、权限节点分档、出货示例补丁可加载，以及 Custom 版的
-L2 强制禁用、判定不依赖 config、目录隔离等专属约束）。
+单元测试从 251 个增加到 **381 个**（`HotfixWiringTest` 17 + `CustomHotfixTest` 14 +
+`HotfixRegressionTest` 12 + `CustomHotfixRegressionTest` 5 + `BackupNoteTest` 4：
+默认关闭、老键被忽略、权限节点分档、出货示例补丁可加载，Custom 版的
+L2 强制禁用、判定不依赖 config、目录隔离，以及下面这批缺陷的回归）。
 
 ### Breaking：恢复热更新（与 1.1.0 的「移除热更新」相反）
 
@@ -68,6 +69,24 @@ L2 强制禁用、判定不依赖 config、目录隔离等专属约束）。
 > 服主手册见 [`docs/hotfix.md`](docs/hotfix.md)，含投放流程、签名步骤、档位选择
 > 与常见拒绝原因。
 
+### 修复：同步标准版第四轮自查的 6 条（Custom 版同样生效）
+
+标准版 `feat/hotfix-fix`（`2381078`）修完的这批缺陷，逐条同步到 Custom 分支，
+并按 Custom 的语义适配（L2 禁用、`/lbc`），六条都有对应用例：
+
+| 编号 | 缺陷 | 修法（Custom 版同样生效） |
+| --- | --- | --- |
+| **H1** | `/lbc reload` 会 `reloadConfig()` 换配置对象，补丁的覆盖全丢，但 `list` / `info` / 网页面板仍报「已加载、覆盖 N 项」 | 重读之后、重建运行时之前按加载顺序**重放覆盖**；命令回执与日志写明重放了几个补丁几项覆盖 |
+| **H2** | 停服时 `unloadAll()` 会把已 `stop()` 的 8 个调度器再 `start()` 一遍，异常还会拦住 `storage.close()` | 新增 `shutdown()`：只还原内存配置、不重建运行时、自己吞异常；`onDisable` 里单独 `try/catch` |
+| **M1** | 两个补丁覆盖同一个键时，卸载一个会把另一个的覆盖一起打掉 | 覆盖改成「键 → 补丁覆盖栈」账本，卸载只抽掉自己那层，栈空才还原 |
+| **M2** | 模块 `enable()` 抛异常时只回滚配置与 ClassLoader，模块副作用留着 | 失败路径补调 `module.disable()`，顺序为模块副作用 → 配置 → ClassLoader（Custom 版模块在实例化前就被拒，这条路径不可达，仍按标准语义保留修复） |
+| **M3** | 体积 / class 上限用 zip **声明的**尺寸，permissive 档没有兜底 | `inspectPackage` 与 `extractClasses` 逐条真读计数，包体积 / class 体积 / class 个数三道闸各自独立 |
+| **L6** | MySQL 模式下「完整备份」的提示不说没含数据库 | 按「是否真进包 / 开关 / 后端能否进程内导出」给出四态文案，点名 `mysqldump` |
+
+> Custom 版的差异：`/lbc ` 前缀、L2 被强制禁用（所以 M2 那条路径在 Custom 版走不到，
+> 用例按「模块在实例化前就被拒、配置没被动过、不留 `.cache`」来钉）；
+> H1/H2/M1/M3 在 Custom 的 L1-only 路径上另有 `CustomHotfixRegressionTest` 专门盯一遍。
+
 ### 测试
 
 - **新增 `HotfixWiringTest`（17 例）**：盯住接线层的三个最容易翻车的地方——
@@ -75,18 +94,24 @@ L2 强制禁用、判定不依赖 config、目录隔离等专属约束）。
   `HotFix/` 目录都不建）、老键 `hotfix.auto-load` 必须被忽略、
   `/lbc hotfix` 必须走独立的 `litebrawl.hotfix` 权限节点；
   外加一条「出货示例补丁能被加载器接受」，防止示例与实现漂移。
-- **新增 `CustomHotfixTest`（13 例）**：Custom 版专属约束——
+- **新增 `CustomHotfixTest`（14 例）**：Custom 版专属约束——
   判定 Custom 版**不靠** `custom-bin.enabled`（含「关掉它也照样判成 Custom」
   与「标准版即使留着 `custom-bin.enabled: true` 也判成标准版」两个方向）、
   L2 在 strict / balanced / permissive 三档下都被拒（配置写 true 也拒）、
+  **策略被伪造成「允许代码补丁」时加载器仍然拒**（闸门在加载器那一层）、
   `cmd-as` 被拒、含 `.class` 的包被拒且理由写明是 Custom 版、
   manifest 声明 `module:` 但包里没有 `.class` 也被拒且**不留下解压产物**
   （证明没有第三个 class 来源）、热更新目录落在 `<数据目录>/HotFix/` 且
   与 `bin/`、`build/` 不重叠、权限节点分档、Custom 版 plugin.yml 的身份与权限声明。
+- **新增 `HotfixRegressionTest`（12 例）+ `BackupNoteTest`（4 例）**：
+  标准版第四轮自查 H1 / H2 / M1 / M2 / M3 / L6 的回归用例，随修复一并同步。
+- **新增 `CustomHotfixRegressionTest`（5 例）**：同一批修复在 **Custom 的 L1-only 路径**上
+  再验一遍（H1 重放、H2 停服不重建运行时、M1 覆盖栈、M2 模块在实例化前被拒、M3 真实字节闸门）。
 - **`LangFileCoverageTest` 的扫描规则加固**：原来只认「键是第一个参数」的调用形态，
   而本仓库最常见的 `send(收件人, "键")` 写法根本扫不到——等于护栏只挡了一半。
   现在按「键是第一个 / 第二个参数」分成两条规则，覆盖 229 个键，
-  全仓库核对下来没有缺失。
+  全仓库核对下来没有缺失。另外把中英两份语言文件的护栏从「键数相同」
+  升级成「**键集相同**」——两边各错一个键时数量还是会相等，只有比集合才拦得住。
 
 ### 升级提示
 

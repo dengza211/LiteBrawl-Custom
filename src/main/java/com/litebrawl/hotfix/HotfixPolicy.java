@@ -25,7 +25,7 @@ import java.util.regex.Pattern;
  *
  * <p>读一次配置就固化成一个不可变快照：档位、开关、规则键策略、动作白名单、公钥集合
  * 全部在这里定下来，后面 {@link HotfixLoader} / {@link HotfixActionRunner} / {@link HotfixVerifier}
- * 只读不写。服主改配置后要重新生成策略才生效（接线那轮由 {@code /lb reload} 负责重建）。</p>
+ * 只读不写。服主改配置后要重新生成策略才生效（接线那轮由 {@code /lbc reload} 负责重建）。</p>
  *
  * <p>三档的区别（设计文档 §4）：</p>
  * <ul>
