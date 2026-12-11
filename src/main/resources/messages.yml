@@ -1,12 +1,12 @@
 # ============================================================
 #  LiteBrawl 播报行为参数
-#  改完执行 /lb reload 即可生效
+#  改完执行 /lbc reload 即可生效
 #
 #  ---- 文案已经搬到别处 ----
 #  从 1.0.5 起，**所有给玩家看的文字**都在 lang/<代码>.yml 里：
-#      plugins/LiteBrawl/lang/zh_CN.yml
-#      plugins/LiteBrawl/lang/en_US.yml      （加更多语言 = 再加一个文件）
-#  玩家可以用 /lb lang 自己切换；服务器默认语言在 config.yml 的 language.default。
+#      plugins/LiteBrawl-Custom/lang/zh_CN.yml
+#      plugins/LiteBrawl-Custom/lang/en_US.yml      （加更多语言 = 再加一个文件）
+#  玩家可以用 /lbc lang 自己切换；服务器默认语言在 config.yml 的 language.default。
 #
 #  这个文件只剩「与语言无关的行为参数」：开关、阈值、音效。
 #  升级时旧版写在这里的文案（kill / death / streak / killstreak.tiers /

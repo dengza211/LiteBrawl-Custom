@@ -40,8 +40,15 @@ src/main/java/com/litebrawl/
 > 本版本**支持热更新，但默认关闭**：`hotfix.enabled` 默认 `false`，
 > 补丁目录固定为 `<数据目录>/HotFix/`（不可配置）。
 > 开关关着的时候，改动要生效只能**停服 → 换 jar → 起服**；
-> `/lb reload` 只重读 config.yml / 语言文件。
+> `/lbc reload` 只重读 config.yml / 语言文件。
 > 服主手册见 [docs/hotfix.md](docs/hotfix.md)。
+>
+> **Custom 版的硬限制：只提供 L1 声明式热更新，L2 代码补丁（`.class`）强制禁用。**
+> 这个禁用由「判定这是 Custom 版」这件事本身强制（看类加载器与父类链，
+> **不看 `config.yml` 的 `custom-bin.enabled`**），
+> 所以 `hotfix.level` / `hotfix.allow-code-patches` 开不了它——
+> 改动写在这个仓库里时，别试图给 Custom 版加「能开 L2」的开关。
+> 改代码一律走 `bin/`（冷重启），热更新只做数值与临时活动。
 
 约定：
 

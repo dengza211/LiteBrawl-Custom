@@ -23,7 +23,7 @@
 - [它是什么](#它是什么)
 - [安装](#安装)
 - [改代码](#改代码)
-- [更新（只能冷重启）](#更新只能冷重启)
+- [更新：改代码走 bin/，改数值走热更新](#更新改代码走-bin改数值走热更新)
 - [排障](#排障)
 - [命令与权限](#命令与权限)
 - [常见问题与已知限制](#常见问题与已知限制)
@@ -121,8 +121,10 @@ plugins/
     └── backups/                ← /lbc backup now 生成
 ```
 
-> 从 1.0.4 升上来的话，数据目录里可能还留着旧的 `HotFix/` 目录。热更新机制已整体移除，
-> 它不会再被加载，控制台也会提示可以删掉——直接删即可。
+> 从 1.0.4 升上来的话，数据目录里可能还留着旧的 `HotFix/` 目录。
+> 1.1.1 起热更新机制恢复了，但**默认关闭**（`hotfix.enabled: false`），
+> 而且旧补丁没有签名会被拒——控制台会提示目录里有几个旧补丁需要重新签名（不会自动删）。
+> 不用热更新的话，直接把整个 `HotFix/` 目录删掉即可。
 
 日志大致长这样（数量随版本变化）：
 
@@ -226,16 +228,69 @@ custom-bin:
 
 改完这三个键也要重启才生效（它们在核心启动之前就被读取）。
 
-## 更新（只能冷重启）
+## 更新：改代码走 bin/，改数值走热更新
 
-> **本版本不支持热更新。** 更新方式只有一种：**停服 → 换 jar → 起服**。
+> **Custom 版的更新分两条路，各管各的：**
 >
+> | 要改什么 | 走哪条路 | 要重启吗 |
+> |---|---|---|
+> | **代码逻辑**（奖励公式、播报、规则判定） | 改 `bin/` 里的 `.java` | **要**，重启时重新编译并装载 |
+> | **配置数值**（赏金、装备、时长、临时活动） | 热更新补丁（`.hotfix`） | 不要 |
+>
+> - 热更新**只支持声明式补丁（L1）**：改配置数值 + 发通知。
+>   **代码补丁（L2，带 `.class` 的包）在 Custom 版被强制禁用**，改配置也开不了。
 > - `/lbc reload` 只重读 `config.yml` / `messages.yml`，**不会**重新加载已经加载的类，也不重新编译 `bin/`；
-> - 旧的 `plugins/LiteBrawl-Custom/HotFix/` 目录不再被加载（检测到时会在控制台提示可以删掉）；
-> - `/lbc hotfix` 命令已移除，敲它会提示你走冷重启。
+> - `/lbc bin sync` 只同步文件，不编译；`/lbc hotfix` 是热更新的管理入口（需要 `litebrawl.hotfix` 权限）。
 
-改自己 `bin/` 里的代码也是同一条路：改文件 → 重启（重启时重新编译并装载新 class）。
-`/lbc bin sync` 只同步文件，不编译；`/lbc reload` 只重载配置，不碰 `bin/`。
+### 为什么代码补丁（L2）在 Custom 版被禁用
+
+这不是偷懒，是三件事叠在一起的结果：
+
+1. **会多出第三个 class 来源。** Custom 版本来就有两处核心 class：`bin/` 编译产物（子优先加载）
+   与 jar 内置 class（降级备份）。补丁模块若带 `.class`，运行期就可能同时存在
+   「jar 内置核心」「bin 核心」「补丁 class」三处版本，而 `CoreClassLoader` 的硬规矩是
+   「找不到就抛 `ClassNotFoundException`，不回落旧核心」——两套加载语义混在一起极难排查。
+2. **类不可卸载 → 只能做假卸载。** JVM 没法卸载已加载的类。补丁 `unload` 只能还原配置，
+   实际代码还在内存里跑，做出来就是「显示为已卸载、实际类还在内存」的假象。
+   Custom 版本来就把「类不能卸载 → 改代码必须重启」写成硬限制，那就不该另开一个给不了这个保证的口子。
+3. **功能重复。** Custom 的 `bin/` 已经覆盖「改代码」——改完重启即生效。
+   再叠一层运行时装载新 class，服主会分不清「我改了 bin 到底生效没」。
+
+所以分工是死的：**Custom 改代码走 `bin/`（冷重启），热更新只做数值与临时活动。**
+
+判定「这是不是 Custom 版」靠的是**类加载器与父类链**（`CoreClassLoader` / `CoreBase`），
+**不靠 `config.yml` 里的 `custom-bin.enabled`** —— 那是服主可改的配置项，
+从 Custom 升到标准版的服主磁盘上仍然留着 `custom-bin.enabled: true`，按配置判会误判。
+所以哪怕你把 `hotfix.level` 设成 `permissive`、把 `hotfix.allow-code-patches` 设成 `true`，
+Custom 版的代码补丁照样被拒。
+
+### 热更新怎么用
+
+热更新**默认关闭**（`hotfix.enabled: false`），要用得自己开：
+
+1. 生成一对 Ed25519 密钥，公钥放进 `plugins/LiteBrawl-Custom/hotfix-keys.txt`（一行一个 base64 公钥）；
+2. `config.yml` 里设 `hotfix.enabled: true`（`hotfix.load-on-start` 建议先留 `false`）；
+3. 把补丁包放进 `plugins/LiteBrawl-Custom/HotFix/`，用 `/lbc hotfix check <文件>` 先验一遍；
+4. `/lbc hotfix load <文件>` 加载；`/lbc hotfix policy` 看当前策略与可信公钥。
+
+补丁包是 zip 格式，里面放一份 `hotfix.yml`（manifest），内容形如：
+
+```yaml
+id: double-bounty
+api: 2
+enabled: true
+kind: rules          # Custom 版只支持 rules
+rules:
+  bounty.base: "+15" # 临时把赏金调高
+actions:
+  - "broadcast:<gold>[活动]</gold> <gray>赏金翻倍已开启</gray>"
+auto-disable-after: 3600   # 一小时后自动卸载并还原
+```
+
+完整说明见 [`docs/hotfix.md`](docs/hotfix.md)。
+
+> 提醒：通知类动作（`broadcast:` / `title:` / `msg:` 等）的文案来自补丁本身，**不走语言文件**，
+> 是单语的。多语言服上要按语言各发一条。
 
 ### 升级步骤
 
@@ -252,6 +307,7 @@ custom-bin:
 6. 看 `javac 编译成功` 与 `核心来源=bin/ 编译产物`，确认新版本真的装上了。
 
 数据目录（`bin/`、配置、数据库、备份）原地保留，不需要迁移。
+`HotFix/` 目录也在数据目录下，升级不会动它（补丁也不进 jar 载荷）。
 
 ### 你的修改会被怎么处理
 
@@ -281,15 +337,15 @@ jar xf ../LiteBrawl-Custom-<版本>.jar lbc/payload
 # 然后和 plugins/LiteBrawl-Custom/bin/ 做 diff
 ```
 
-### 为什么只能冷重启
+### 为什么改代码只能冷重启
 
 - **类加载器装进去的类没法卸载。** `bin/` 的编译产物由子优先类加载器装载，JVM 没有
   「卸载已加载类再用新 class 顶替」的公开途径；重编译后只能靠新进程重新装载。
 - **核心不是「已注册插件」。** 真正的插件实例是启动层的 `BootPlugin`，核心只是它持有的对象。
   想「重建核心」就得把旧的监听器、旧的定时任务、旧的数据库连接、旧的 world 引用全部收干净，
   任何一处漏掉都比一次重启危险得多。
-- 所以这里刻意不做假热重载：热更新机制已在 1.1.0 整体移除，既不编译 `bin/`，
-  也替换不了已经装载的类——只有冷重启这一条路。
+- 所以这里刻意不做假热重载：热更新机制只管配置数值，管不到已装载的类——
+  **改代码只有冷重启这一条路**。
 
 重启的代价是启动时多几秒编译时间（编译在主线程，见[已知限制](#常见问题与已知限制)），
 换来的是「改了就能生效、不用打包」。
@@ -377,9 +433,15 @@ Paper 会把插件重映射到 `plugins/.paper-remapped/`，同名覆盖时偶�
 
 | 权限 | 默认 | 作用 |
 |---|---|---|
-| `litebrawl.admin` | op | `/lbc`、`/maps`、`/map` 的准入（写在 `plugin.yml` 里，按命令生效） |
+| `litebrawl.admin` | op | `/maps`、`/map` 的准入（写在 `plugin.yml` 里，按命令生效）；**`/lbc` 的管理类子命令也校验它**（在 `RootCommand` 里逐个校验） |
+| `litebrawl.hotfix` | op | 只用于 `/lbc hotfix ...`。它与 `litebrawl.admin` 分开，可以只给「管补丁」的人 |
 | `litebrawl.bypass.build` | 否 | 永久允许绕过方块保护（临时建造用 `/lbc build`） |
 | `litebrawl.bypass.lethal` | 否 | 免疫即死方块 |
+
+`/lbc` 本身**不写命令级 permission**（写了会把玩家挡在 `/lbc lang` 之外）；
+准入由 `RootCommand` 逐个子命令判定：`hotfix` 走 `litebrawl.hotfix`，其余管理类走 `litebrawl.admin`，
+玩家命令（`/lbc lang`）不限。
+`litebrawl.hotfix` 比 `litebrawl.admin` 更严一档：加载热更新 ≈ 给服务器装插件。
 
 `litebrawl.bypass.build` 不会让你免疫即死方块，两者是分开的。
 
@@ -424,6 +486,22 @@ Paper 会把插件重映射到 `plugins/.paper-remapped/`，同名覆盖时偶�
 | `/lbc bin sync` | 按 jar 重新同步 `bin/`（只同步、不编译；改过的文件不会被覆盖） |
 | `/lbc bin path` | 数据目录 / 源码目录 / 编译产物 / 同步基准四个路径 |
 
+需要 `litebrawl.hotfix` 的子命令（与 `litebrawl.admin` 分开授权）：
+
+| 子命令 | 说明 |
+|---|---|
+| `/lbc hotfix list` | 列出已加载的补丁 |
+| `/lbc hotfix info <id>` | 某个补丁覆盖了哪些键 |
+| `/lbc hotfix check <文件>` | 只校验不加载（结构 / 签名 / 动作白名单 / 规则键判定） |
+| `/lbc hotfix load <文件>` | 加载补丁 |
+| `/lbc hotfix reload <id>` / `reloadall` | 重新加载 |
+| `/lbc hotfix unload <id>` | 卸载并还原被覆盖的配置 |
+| `/lbc hotfix export <id>` | 把当前覆盖导出成新补丁（固化数值） |
+| `/lbc hotfix policy` / `keys` | 当前策略 / 可信公钥指纹 |
+
+> Custom 版只支持声明式补丁（L1），带 `.class` 的代码补丁与 `cmd-as:` 一律被拒，
+> 改配置也开不了（见[为什么代码补丁（L2）在 Custom 版被禁用](#为什么代码补丁l2在-custom-版被禁用)）。
+
 `/lbc bin` 由启动层直接处理，所以即使核心没起来（编译失败、初始化异常）也能用它看诊断。
 
 ### 地图命令
@@ -447,7 +525,9 @@ Paper 会把插件重映射到 `plugins/.paper-remapped/`，同名覆盖时偶�
 
 **已知限制**
 
-- **只能冷重启。** 改 `bin/` 必须重启（重启时重新编译并装载）；`/lbc reload` 只重载配置，不重编译代码。
+- **改代码只能冷重启。** 改 `bin/` 必须重启（重启时重新编译并装载）；`/lbc reload` 只重载配置，不重编译代码。
+- **热更新只改数值，不改代码。** 声明式补丁（L1）可用；带 `.class` 的代码补丁（L2）在 Custom 版
+  被强制禁用，改配置也开不了。理由见[为什么代码补丁被禁用](#为什么代码补丁l2在-custom-版被禁用)。
 - **可改范围是 `com.litebrawl.*` 的业务代码。** 启动层（`com/litebrawl/boot/*`）和 `plugin.yml`
   不在载荷里，改不了；要改它们只能改源码重新打包。
 - **编译在主线程做，启动会慢几秒。** 当前规模是 70 余个源文件 → 上百个 class，

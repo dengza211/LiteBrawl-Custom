@@ -7,12 +7,12 @@
 
 ## 0. 一句话版
 
-- 热更新是「把一个 `.hotfix` 包（本质是 zip）丢进 `plugins/LiteBrawl/HotFix/`，用它临时改配置、
+- 热更新是「把一个 `.hotfix` 包（本质是 zip）丢进 `plugins/LiteBrawl-Custom/HotFix/`，用它临时改配置、
   发通知、紧急热修代码」，不用重启服务器。
 - **默认关闭**（`hotfix.enabled: false`）。不配置就等于没有这个功能，行为和 1.1.0 完全一样：
   更新只能停服 → 换 jar → 起服。
-- 要用就先做两件事：① 放好公钥 `plugins/LiteBrawl/hotfix-keys.txt`；② 把 `hotfix.enabled` 改成 `true`。
-- 然后用 `/lb hotfix load <文件名>` 手动加载。**先别开自动加载**，手动试几次再考虑
+- 要用就先做两件事：① 放好公钥 `plugins/LiteBrawl-Custom/hotfix-keys.txt`；② 把 `hotfix.enabled` 改成 `true`。
+- 然后用 `/lbc hotfix load <文件名>` 手动加载。**先别开自动加载**，手动试几次再考虑
   `hotfix.load-on-start: true`。
 
 ---
@@ -21,7 +21,7 @@
 
 | 项 | 值 |
 | --- | --- |
-| 补丁目录 | `plugins/LiteBrawl/HotFix/`（**固定不可配置**） |
+| 补丁目录 | `plugins/LiteBrawl-Custom/HotFix/`（**固定不可配置**） |
 | 认哪些文件 | 只认**直属**的 `*.hotfix`（zip 格式），子目录里的、别的扩展名都不认 |
 | 符号链接 | 直接拒绝（symlink / Windows 目录联接指向目录外一律无效） |
 | 目录逃逸 | 用真实路径比较，逃出目录的一律拒绝 |
@@ -55,7 +55,7 @@ java --class-path target/classes tools/hotfix-sign/HotfixSigner.java keygen lb-s
 | 文件 | 内容 | 去哪 |
 | --- | --- | --- |
 | `lb-signing.key` | 私钥（PEM / PKCS#8） | **只留在开发机**，绝不进服务器 |
-| `lb-signing.pub` | 公钥（一行 base64） | 贴进 `plugins/LiteBrawl/hotfix-keys.txt` |
+| `lb-signing.pub` | 公钥（一行 base64） | 贴进 `plugins/LiteBrawl-Custom/hotfix-keys.txt` |
 | 终端输出 | 指纹，形如 `ed25519:a1b2c3d4e5f60718` | 记下来，方便核对服务器日志里是谁签的 |
 
 公钥也可以用 openssl 生成，两者等价：
@@ -67,7 +67,7 @@ openssl pkey -in lb-signing.key -pubout -out lb-signing.pub   # 去掉 PEM 头�
 
 ### 2.3 放公钥
 
-把 `lb-signing.pub` 里的 base64 整行复制到 `plugins/LiteBrawl/hotfix-keys.txt`：
+把 `lb-signing.pub` 里的 base64 整行复制到 `plugins/LiteBrawl-Custom/hotfix-keys.txt`：
 
 ```
 MCowBQYDK2VwAyEAxAZQKEWWXLIFxTsR7dzzMq13eYp0ULDyyUbM9WVBngU=
@@ -140,7 +140,7 @@ auto-disable-after: 3600     # 秒；到时自动卸载并还原配置
 
 ## 4. 三个档位怎么选
 
-档位是**运行时配置项**：改 `config.yml` 的 `hotfix.level` 之后执行 `/lb reload` 立刻生效，
+档位是**运行时配置项**：改 `config.yml` 的 `hotfix.level` 之后执行 `/lbc reload` 立刻生效，
 不用发新 jar。
 
 | | `strict` | `balanced`（**默认，推荐**） | `permissive` |
@@ -150,6 +150,9 @@ auto-disable-after: 3600     # 秒；到时自动卸载并还原配置
 | `console:` 动作 | 全禁 | 只允许 5 条白名单命令 | 全开 |
 | `cmd-as:` 动作 | 全禁 | 默认关；开了也只限 LiteBrawl 自己的子命令 | 全开 |
 | 攻击面 | 近似为零（只有插件自己的代码） | 签名私钥泄露 = 整服接管 | 等于「任何能往 HotFix/ 写文件的人能执行任意代码」 |
+
+> **LiteBrawl-Custom 版例外**：代码补丁（`.class`）与 `cmd-as:` 在上面三档里都**恒为禁止**，
+> 换档位没用——这是版本级的硬限制，见第 14 节。Custom 版能用的只有「改数值 + 发通知」。
 
 **什么时候选哪个**
 
@@ -247,7 +250,7 @@ lb reload   lb status   lb boost   lb coins   lb exp   lb backup   maps list   m
 | 分类 | 规则 | 命中后 |
 | --- | --- | --- |
 | **永远禁止**（任何档位） | `web.` `storage.` `hotfix.` `backup.` `proxy.` | **整个补丁被拒绝**，日志点名是哪个键 |
-| **高影响**（放行 + WARNING） | `protection.` `combat.` `world.` `bots.` `language.` `anti-farm.` | 放行，但控制台打一条 WARNING，`/lb hotfix info` 里标出来 |
+| **高影响**（放行 + WARNING） | `protection.` `combat.` `world.` `bots.` `language.` `anti-farm.` | 放行，但控制台打一条 WARNING，`/lbc hotfix info` 里标出来 |
 | **其余段**（默认允许） | `bounty.` `kit.` `kit-layouts.` `spawn.` `rules.` `rewards.` `rotation.` `level.` `display.` `chat.` `shop.` `boards.` `scoreboard.` `tab.` `killstreak.` `respawn.` `settlement.` `spectate.` `team.` `lobby-items.` `boost.` `cosmetics.` `prefix` `start-item.` | 放行 |
 
 判定**逐个键**判，不是整包判。但只要有一个键命中禁止前缀，**整个补丁都会被拒绝**
@@ -264,16 +267,16 @@ lb reload   lb status   lb boost   lb coins   lb exp   lb backup   maps list   m
 
 | 命令 | 作用 |
 | --- | --- |
-| `/lb hotfix list` | 列出已加载的补丁（id、描述、规则数、是否含模块） |
-| `/lb hotfix info <id>` | 详情：来源文件、加载时间、覆盖的每个键、命中的高影响键 |
-| `/lb hotfix check <file>` | **只校验不加载**：结构、api、requires、验签结果、动作白名单、规则键判定 |
-| `/lb hotfix load <file>` | 加载一个补丁 |
-| `/lb hotfix reload <id>` | 卸载后重新加载同一个文件 |
-| `/lb hotfix reloadall` | 重新加载全部 |
-| `/lb hotfix unload <id>` | 卸载并**还原**被覆盖的配置 |
-| `/lb hotfix export <id>` | 把当前覆盖导出成新的 `.hotfix`（固化调好的数值） |
-| `/lb hotfix policy` | **显示当前档位与全部生效的白名单**（动手前先看这个） |
-| `/lb hotfix keys` | 显示已配置的公钥指纹 |
+| `/lbc hotfix list` | 列出已加载的补丁（id、描述、规则数、是否含模块） |
+| `/lbc hotfix info <id>` | 详情：来源文件、加载时间、覆盖的每个键、命中的高影响键 |
+| `/lbc hotfix check <file>` | **只校验不加载**：结构、api、requires、验签结果、动作白名单、规则键判定 |
+| `/lbc hotfix load <file>` | 加载一个补丁 |
+| `/lbc hotfix reload <id>` | 卸载后重新加载同一个文件 |
+| `/lbc hotfix reloadall` | 重新加载全部 |
+| `/lbc hotfix unload <id>` | 卸载并**还原**被覆盖的配置 |
+| `/lbc hotfix export <id>` | 把当前覆盖导出成新的 `.hotfix`（固化调好的数值） |
+| `/lbc hotfix policy` | **显示当前档位与全部生效的白名单**（动手前先看这个） |
+| `/lbc hotfix keys` | 显示已配置的公钥指纹 |
 
 > `check` 与 `load` 建议配对用：先 `check` 看结果，确认没问题再 `load`。
 
@@ -322,7 +325,7 @@ lb reload   lb status   lb boost   lb coins   lb exp   lb backup   maps list   m
 
 ## 10. 已知限制
 
-- **语言文件不需要热更新**。`lang/*.yml` 改完执行 `/lb reload` 就生效（每次 reload 都会重读
+- **语言文件不需要热更新**。`lang/*.yml` 改完执行 `/lbc reload` 就生效（每次 reload 都会重读
   磁盘上的 `lang/` 目录）。把语言文件塞进热更新会平白造出第二套文案生效顺序。
 - **`language.default` 可以被覆盖**（它在 config 里），会立刻改变全息排行榜与 NPC 名用的语言
   （这两类固定用服务器默认语言）。它在高影响段里，会打 WARNING。
@@ -332,7 +335,7 @@ lb reload   lb status   lb boost   lb coins   lb exp   lb backup   maps list   m
 - **类不能卸载**：热更新只能加载**新类名**的模块，不能替换已经加载过的类
   （JVM 限制）。`unload` 只能还原配置。
 - **Custom 版只提供 L1 声明式热更新**：含 `.class` 的代码补丁在 Custom 版一律禁用
-  （Custom 的 `bin/` 已经是「改代码」那条路，两套并存服主会分不清）。
+  （Custom 的 `bin/` 已经是「改代码」那条路，两套并存服主会分不清）。详见下面第 14 节。
 - **热更新改不了 `custom-bin.*` 那一段的效果**（Custom 的 boot 层在核心 `onEnable` 之前就
   读完了配置）。
 
@@ -340,7 +343,7 @@ lb reload   lb status   lb boost   lb coins   lb exp   lb backup   maps list   m
 
 ## 11. 安全边界（务必理解）
 
-- **信任边界**：能往 `plugins/LiteBrawl/` 写文件的人，就是能加载补丁的人。
+- **信任边界**：能往 `plugins/LiteBrawl-Custom/` 写文件的人，就是能加载补丁的人。
   机制防不住「服主自己的账号被偷」，只能保证「偷来的文件不带签名就进不来」。
 - **签名私钥泄露 = 整服接管**（balanced 档）。私钥放开发机，别放服务器，别进仓库。
 - **`permissive` 档等于「任何能写 HotFix/ 的人能执行任意代码」**：面板的文件管理、
@@ -362,16 +365,16 @@ cd work && zip -q -r event.hotfix hotfix.yml
 java --class-path /path/to/plugin/target/classes /path/to/plugin/tools/hotfix-sign/HotfixSigner.java \
      sign event.hotfix /path/to/lb-signing.key
 # 3. 投放
-cp event.hotfix /path/to/server/plugins/LiteBrawl/HotFix/
+cp event.hotfix /path/to/server/plugins/LiteBrawl-Custom/HotFix/
 # 4. 校验（不加载）
-#    游戏内：/lb hotfix check event.hotfix
+#    游戏内：/lbc hotfix check event.hotfix
 # 5. 加载
-#    游戏内：/lb hotfix load event.hotfix
+#    游戏内：/lbc hotfix load event.hotfix
 # 6. 活动结束
-#    游戏内：/lb hotfix unload event-balance     （配置自动还原）
+#    游戏内：/lbc hotfix unload event-balance     （配置自动还原）
 ```
 
-**紧急热修代码（只有 balanced / permissive 档可以）**
+**紧急热修代码（只有 balanced / permissive 档可以；Custom 版不支持，见第 14 节）**
 
 1. 写一个新的类名（**不能**复用已经加载过的类名）；
 2. 实现 `com.litebrawl.hotfix.HotfixModule`（`enable` 抛异常会让整包回滚）；
@@ -384,9 +387,79 @@ cp event.hotfix /path/to/server/plugins/LiteBrawl/HotFix/
 
 | 现象 | 排查 |
 | --- | --- |
-| `/lb hotfix` 回「热更新未启用」 | `config.yml` 的 `hotfix.enabled` 还是 false，改完要 `/lb reload` |
-| 改了 `hotfix.level` 没反应 | 改完要 `/lb reload`；然后 `/lb hotfix policy` 看当前档位 |
-| 加载成功但数值没变 | 看 `/lb hotfix info <id>` 里覆盖了哪些键；键名写错的话会覆盖到别的键上 |
+| `/lbc hotfix` 回「热更新未启用」 | `config.yml` 的 `hotfix.enabled` 还是 false，改完要 `/lbc reload` |
+| 改了 `hotfix.level` 没反应 | 改完要 `/lbc reload`；然后 `/lbc hotfix policy` 看当前档位 |
+| 加载成功但数值没变 | 看 `/lbc hotfix info <id>` 里覆盖了哪些键；键名写错的话会覆盖到别的键上 |
 | 加载成功但下次重启失效 | 热更新只改内存里的 config，不落库（这是有意的） |
 | 补丁里的 `console:` 不执行 | 白名单外的命令会被**整包拒绝**，不是忽略——查日志 |
 | 找不到补丁文件 | 只认 `HotFix/` **直属**的 `*.hotfix`；扩展名可以省略（自动补 `.hotfix`） |
+| 含 `.class` 的包被拒，理由写着「Custom 版不支持」 | 这是版本硬限制，不是档位问题：改 `hotfix.level` / `hotfix.allow-code-patches` 都没用，改代码请走 `bin/`（见第 14 节） |
+
+---
+
+## 14. LiteBrawl-Custom 版的差异（重要）
+
+> **Custom 版只提供 L1 声明式热更新，L2 代码补丁（`.class`）强制禁用。**
+
+### 14.1 分工
+
+| 要改什么 | 走哪条路 | 要重启吗 |
+| --- | --- | --- |
+| **代码逻辑** | 编辑 `plugins/LiteBrawl-Custom/bin/` 下的 `.java` | **要**（重启时重新编译并装载） |
+| **配置数值 / 临时活动** | 热更新补丁（`.hotfix`，声明式） | 不要 |
+
+### 14.2 被禁掉的是什么
+
+以下两种包在 Custom 版**一律被拒**（整包拒绝，不是静默跳过）：
+
+- 包内含 `.class` 条目的补丁（哪怕 manifest 写的是 `kind: rules`）；
+- manifest 声明了 `module:` 的补丁（哪怕包里根本没有 `.class`）。
+
+`cmd-as:` 动作同样被强制禁用（它表达「以玩家身份执行命令」，与「改代码走 `bin/`」的分工冲突）。
+
+拒绝时控制台与命令输出都会说明原因，并且指向正确的改代码路径（`bin/`）。
+
+### 14.3 为什么开不了
+
+这个禁用**不是配置项**，所以改配置开不了：
+
+- 把 `hotfix.level` 设成 `permissive` → 没用；
+- 把 `hotfix.allow-code-patches` 设成 `true` → 没用；
+- `hotfix.allow-player-commands` 设成 `true` → 也没用（`cmd-as:` 同样被强制禁用）。
+
+判定「这是 Custom 版」靠的是**类加载器与父类链**：
+
+| 证据 | 含义 |
+| --- | --- |
+| 类加载器链上有 `com.litebrawl.boot.CoreClassLoader` | 核心类由 bin/ 编译产物装载（bin/ 编译成功时的常规路径） |
+| 父类链上有 `com.litebrawl.boot.CoreBase` | 核心类继承 Custom 启动层（bin/ **编译失败降级**到 jar 内置 class 时也成立） |
+
+> **为什么不能靠 `config.yml` 的 `custom-bin.enabled` 判定？**
+> 那是服主可改的配置项，而且从 Custom 升到标准版的服主，磁盘上的 `config.yml` 里
+> **仍然留着 `custom-bin.enabled: true`** —— 按配置判会把标准版误判成 Custom 版。
+> 反过来，Custom 版的服主若按文档关掉 `custom-bin.enabled`（只跑 jar 内置 class），
+> 按配置判又会把 Custom 版误判成标准版，把代码补丁误开。
+> 所以判定必须是「代码从哪儿加载进来」这种运行时事实。
+
+用 `/lbc hotfix policy` 可以现场确认当前判定与依据。
+
+### 14.4 与 bin/ 机制的分工（为什么不打架）
+
+- **没有第三个 class 来源。** 代码补丁被拒 → 补丁 class 根本不会被解压、不会建 `URLClassLoader`，
+  运行期只有「jar 内置核心」与「bin/ 编译产物」两处核心 class。
+- **补丁 class 不会混用 bin 核心类。** 即便将来有人改了闸门，加载器的父加载器也会挡住：
+  Custom 版不会把 `CoreClassLoader` 交给补丁模块。
+- **不做「假卸载」。** 标准版的 `unload` 只能还原配置（类不可卸载，JVM 限制）。
+  Custom 版连模块都加载不了，所以卸载就是真的卸载——没有「显示为已卸载、实际还在内存」的假象。
+- **目录天然隔离。** 补丁目录是 `plugins/LiteBrawl-Custom/HotFix/`，
+  与 `bin/`、`build/`、`bin-manifest.txt`、`bin-state.txt` 互不干扰；
+  载荷同步（未改覆盖 / 已改保留）也不会碰 `HotFix/`。
+
+### 14.5 Custom 版的相关路径与命令
+
+| 项 | 值 |
+| --- | --- |
+| 补丁目录 | `plugins/LiteBrawl-Custom/HotFix/` |
+| 公钥文件 | `plugins/LiteBrawl-Custom/hotfix-keys.txt` |
+| 管理命令 | `/lbc hotfix ...`（不是标准版的 `/lb hotfix`） |
+| 权限节点 | `litebrawl.hotfix`（默认 op，与 `litebrawl.admin` 并列） |

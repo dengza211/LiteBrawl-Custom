@@ -6,21 +6,36 @@
 
 ## 1.1.1-Release
 
-发布日期：2026-12-06
+发布日期：2026-12-12
 
 把 1.1.0 删掉的**热更新机制恢复回来**，但不是原样搬回——**默认关闭**、
 **动作面收紧**、**命令白名单化**，并且**老的补丁包全部作废，需要重新签名**。
 
-单元测试从 309 个增加到 **325 个**（新增 `HotfixWiringTest` 17 例：默认关闭、老键被忽略、
-权限节点分档、出货示例补丁可加载等接线行为）。
+**Custom 版的硬限制：只提供 L1 声明式热更新，L2 代码补丁（`.class`）强制禁用。**
+改代码走 `bin/`（冷重启），热更新只做数值与临时活动。
+
+单元测试从 251 个增加到 **359 个**（新增 `HotfixWiringTest` 17 例 + `CustomHotfixTest` 13 例：
+默认关闭、老键被忽略、权限节点分档、出货示例补丁可加载，以及 Custom 版的
+L2 强制禁用、判定不依赖 config、目录隔离等专属约束）。
 
 ### Breaking：恢复热更新（与 1.1.0 的「移除热更新」相反）
 
 - **热更新机制重新可用**：新增 `com.litebrawl.hotfix` 包（策略 / 验签 / 摘要 /
   动作执行器 / 加载器），补丁目录固定为 `<数据目录>/HotFix/`，
-  `/lb hotfix` 子命令与网页面板的「热更新」统计块一并恢复。
+  `/lbc hotfix` 子命令与网页面板的「热更新」统计块一并恢复。
   **但默认是关的**：`hotfix.enabled` 默认 `false`、`hotfix.load-on-start` 默认 `false`，
   不开开关的行为和 1.1.0 完全一样（只能停服 → 换 jar → 起服）。
+- **Custom 版强制禁用代码补丁（L2）**：含 `.class` 的补丁包一律整包拒绝，
+  manifest 声明 `module:` 的补丁包也一律拒绝。
+  **这个禁用改配置开不了**——`hotfix.level` 设成 `permissive`、
+  `hotfix.allow-code-patches` 设成 `true` 都没用；
+  判定「这是 Custom 版」靠的是**类加载器与父类链**
+  （`com.litebrawl.boot.CoreClassLoader` / `com.litebrawl.boot.CoreBase`），
+  **不靠 `config.yml` 的 `custom-bin.enabled`**——
+  那是服主可改的配置项，从 Custom 升到标准版的服主磁盘上仍留着
+  `custom-bin.enabled: true`，按配置判会误判。
+  `cmd-as:` 动作同样被强制禁用。理由与完整说明见
+  [`docs/hotfix.md` 第 14 节](docs/hotfix.md#14-litebrawl-custom-版的差异重要)。
 - **老键 `hotfix.auto-load` 被忽略并告警**：1.1.0 之前用过这个键的服主，
   配置不会报错，但**也不会再生效**，启动时控制台会明确提示改用新键
   `hotfix.load-on-start`。这是刻意不兼容的，避免「以为开了其实没开」。
@@ -30,17 +45,23 @@
   必须用新工具重新签。
 - **动作面从「什么都干」收成白名单**：补丁能做的动作限于
   `notify` / `broadcast` / `title` / `actionbar` / `msg` / `cmd-as` / `delay` 等有限几种；
-  `cmd-as` 只能执行 `lb` 与 `maps` 的 8 条白名单命令**且不带任何额外参数**
-  （挡掉 `lb coins give` 改资产、`lb boost start` 改倍率），
+  `cmd-as` 只能执行 LiteBrawl 自己的 8 条白名单命令**且不带任何额外参数**
+  （挡掉 `coins give` 改资产、`boost start` 改倍率），
   且目标玩家必须是 OP——**三档都强制**，比原版更严。
   通知类动作里的 MiniMessage `click` 事件会被剥除，避免「补丁点一下就跑命令」。
 - **分三档**（`hotfix.level`：`strict` / `balanced` / `permissive`，默认 `balanced`），
   改档位是改配置，不用换 jar。`permissive` 不验签，但代码补丁与任意
-  console / cmd-as 依然要开 `hotfix.allow-code-patches` 等开关才放行。
-- **`/lb hotfix` 走独立权限节点** `litebrawl.hotfix`（默认 `op`），
+  console / cmd-as 依然要开 `hotfix.allow-code-patches` 等开关才放行
+  （**Custom 版除外**：那里恒为禁用）。
+- **`/lbc hotfix` 走独立权限节点** `litebrawl.hotfix`（默认 `op`），
   与其它管理命令的 `litebrawl.admin` 分开，方便给「只管补丁」的人单独授权。
-- **Custom 版只给 L1**：`strict` / `balanced` 依赖的类加载器隔离在 Custom 版上不成立，
-  Custom 仓的适配是下一轮单独的任务。
+  Custom 版的 `lbc` 根命令不写命令级 permission（与上游 `/lb` 同样理由），
+  否则整条命令会先被 `litebrawl.admin` 拦掉，`litebrawl.hotfix` 永远轮不到。
+- **热更新与 bin/ 机制不打架**：没有第三个 class 来源；补丁 class 不会混用
+  bin 编译出的核心类（加载器的父加载器会挡住）；不做「显示为已卸载、实际类还在内存」
+  的假象（Custom 版根本不加载模块代码）；补丁目录
+  `plugins/LiteBrawl-Custom/HotFix/` 与 `bin/`、`build/`、`bin-manifest.txt`、
+  `bin-state.txt` 互不干扰，载荷同步也不会碰它。
 - 网页面板恢复「热更新」格子与只读列表；state JSON 的 `hotfixes` 字段保持
   逗号分隔字符串的老形态，老脚本不用改。
 
@@ -52,8 +73,16 @@
 - **新增 `HotfixWiringTest`（17 例）**：盯住接线层的三个最容易翻车的地方——
   默认必须是关的（`hotfix.enabled` 与 `hotfix.load-on-start` 都关，关着时连
   `HotFix/` 目录都不建）、老键 `hotfix.auto-load` 必须被忽略、
-  `/lb hotfix` 必须走独立的 `litebrawl.hotfix` 权限节点；
+  `/lbc hotfix` 必须走独立的 `litebrawl.hotfix` 权限节点；
   外加一条「出货示例补丁能被加载器接受」，防止示例与实现漂移。
+- **新增 `CustomHotfixTest`（13 例）**：Custom 版专属约束——
+  判定 Custom 版**不靠** `custom-bin.enabled`（含「关掉它也照样判成 Custom」
+  与「标准版即使留着 `custom-bin.enabled: true` 也判成标准版」两个方向）、
+  L2 在 strict / balanced / permissive 三档下都被拒（配置写 true 也拒）、
+  `cmd-as` 被拒、含 `.class` 的包被拒且理由写明是 Custom 版、
+  manifest 声明 `module:` 但包里没有 `.class` 也被拒且**不留下解压产物**
+  （证明没有第三个 class 来源）、热更新目录落在 `<数据目录>/HotFix/` 且
+  与 `bin/`、`build/` 不重叠、权限节点分档、Custom 版 plugin.yml 的身份与权限声明。
 - **`LangFileCoverageTest` 的扫描规则加固**：原来只认「键是第一个参数」的调用形态，
   而本仓库最常见的 `send(收件人, "键")` 写法根本扫不到——等于护栏只挡了一半。
   现在按「键是第一个 / 第二个参数」分成两条规则，覆盖 229 个键，
@@ -65,10 +94,12 @@
   数据库结构、命令、权限全都没变，覆盖 jar 即可。
 - **想用热更新的服主**：在 `config.yml` 里开 `hotfix.enabled: true`，
   生成密钥对、把公钥写进 `hotfix.public-key-file` 指定的文件，
-  再把签好的 `.hotfix` 丢进 `plugins/LiteBrawl/HotFix/`。
-- 1.1.0 期间留下的 `HotFix/` 目录不会被加载，控制台会提示里面有多少个补丁
+  再把签好的 `.hotfix` 丢进 `plugins/LiteBrawl-Custom/HotFix/`。
+- 1.1.0 期间留下的 `HotFix/` 目录不会被自动加载，控制台会提示里面有多少个补丁
   **需要重新签名**（目录不会自动删）。
 - 老的 `hotfix.auto-load` 配置项留着不影响，但请改成 `hotfix.load-on-start`。
+- **Custom 版专属**：代码补丁（L2）一律拒绝，改配置也开不了；
+  改代码请编辑 `bin/` 下的 `.java` 后重启服务器。
 
 ---
 

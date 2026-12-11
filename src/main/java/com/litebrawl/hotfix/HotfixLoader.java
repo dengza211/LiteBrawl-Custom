@@ -219,6 +219,39 @@ public final class HotfixLoader {
         }
     }
 
+    /**
+     * 「包内含 .class」时的拒绝理由。
+     *
+     * <p>Custom 版与标准版的理由必须分开说清楚，因为服主要能看出
+     * 「这是 Custom 版的硬限制」还是「我只是档位调严了」：</p>
+     * <ul>
+     *   <li>Custom 版：这是<b>机制级强制</b>，改配置（{@code hotfix.level}、
+     *       {@code hotfix.allow-code-patches}）也改不动。改代码走 bin/，重启生效。</li>
+     *   <li>标准版：只是当前档位不允许，换档位即可。</li>
+     * </ul>
+     */
+    private String codePatchRejectionReason() {
+        if (policy.customBuild()) {
+            return "LiteBrawl-Custom 版不支持代码补丁（L2）：带 .class 的补丁包一律拒绝，"
+                    + "且不受 hotfix.level / hotfix.allow-code-patches 影响。"
+                    + "Custom 版改代码请编辑 bin/ 目录下的 .java 后重启服务器；"
+                    + "热更新只用于改数值与临时活动";
+        }
+        return "本档位（" + policy.level() + "）不允许代码补丁：包内含有 .class 文件";
+    }
+
+    /**
+     * 当前策略下代码补丁是不是被禁止。
+     *
+     * <p>刻意把 Custom 版的判定也放进这道闸，而不是只依赖 {@code allowCodePatches} 为 false：
+     * 那样「禁用」就只发生在策略构造那一处，一旦有人改坏了构造（比如让配置真能翻开
+     * {@code allow-code-patches}），加载器这边就会默默放行。放在这里，闸门落在
+     * <b>加载器</b>这一层，判定依据仍是 {@link CustomBuild}（类加载器 / 父类链），与配置无关。</p>
+     */
+    private boolean codePatchesForbidden() {
+        return policy.customBuild() || !policy.allowCodePatches();
+    }
+
     /** 包结构检查的结果。 */
     private static final class PackageInfo {
         private int classCount;
@@ -249,7 +282,7 @@ public final class HotfixLoader {
     /**
      * 换一份策略快照。
      *
-     * <p>档位是运行时配置项：服主改完 config.yml 执行 {@code /lb reload} 就要立刻生效，
+     * <p>档位是运行时配置项：服主改完 config.yml 执行 {@code /lbc reload} 就要立刻生效，
      * 不用发新 jar。所以策略不能是final，得能在 reload 时换掉。</p>
      *
      * <p>已经加载的补丁不会被卸载（它们的配置覆盖仍在内存里），但之后新加载的补丁
@@ -300,7 +333,7 @@ public final class HotfixLoader {
         }
         ensureFolder();
         if (!policy.loadOnStart()) {
-            host.log("hotfix.load-on-start 未开启，启动时不自动加载补丁（用 /lb hotfix load <文件> 手动加载）");
+            host.log("hotfix.load-on-start 未开启，启动时不自动加载补丁（用 /lbc hotfix load <文件> 手动加载）");
             return;
         }
         File[] files = folder.listFiles((dir, name) -> name.toLowerCase(Locale.ROOT).endsWith(".hotfix"));
@@ -376,7 +409,7 @@ public final class HotfixLoader {
 
             id = manifest.getString("id", stripExtension(file.getName()));
             if (loaded.containsKey(id)) {
-                return "热更新 " + id + " 已经加载过了，先 /lb hotfix unload " + id;
+                return "热更新 " + id + " 已经加载过了，先 /lbc hotfix unload " + id;
             }
             for (String dependency : manifest.getStringList("load-after")) {
                 if (!loaded.containsKey(dependency)) {
@@ -397,9 +430,17 @@ public final class HotfixLoader {
             boolean hasModule = moduleName != null && !moduleName.isBlank();
             try {
                 info = inspectPackage(zip);
-                if (info.hasClass && !policy.allowCodePatches()) {
-                    throw new PatchRejected("本档位（" + policy.level()
-                            + "）不允许代码补丁：包内含有 .class 文件");
+                if (info.hasClass && codePatchesForbidden()) {
+                    throw new PatchRejected(codePatchRejectionReason());
+                }
+                // Custom 版的第二道闸：manifest 声明了 module 就直接拒。
+                //
+                // 必须放在 checkKind 之前：checkKind 会先抛「声明了 module 但包里没有 .class」，
+                // 那条理由没有点出「Custom 版不支持」，服主会以为是包写错了而不是版本限制。
+                // 而且这条路径在标准版会继续走去解压 + 建 URLClassLoader ——
+                // 那是 Custom 版绝不能出现的第三个 class 来源，必须在这里拦死。
+                if (policy.customBuild() && hasModule) {
+                    throw new PatchRejected(codePatchRejectionReason());
                 }
                 checkKind(manifest, info, hasModule);
             } catch (PatchRejected rejected) {
@@ -451,6 +492,8 @@ public final class HotfixLoader {
             // 0) 先把模块准备好（解压 + 类校验 + 实例化）。
             //    放在动配置之前，这样「模块根本加载不了」不会留下改过的配置。
             if (hasModule) {
+                // 注意：Custom 版走到这里之前就已经被拒了（见上面的第二道闸），
+                // 所以这里只可能是标准版路径。
                 File cacheDir = new File(folder, ".cache/" + sanitize(id));
                 int extracted = extractClasses(zip, cacheDir);
                 if (extracted == 0) {
@@ -543,6 +586,11 @@ public final class HotfixLoader {
             host.applyOverrides(entry.previous);
             host.log("已还原 " + entry.previous.size() + " 项被热更新改动过的配置");
         }
+        // 关于「假卸载」：
+        // JVM 的类一旦加载就卸不掉，closeLoader 只关文件句柄，模块代码仍在内存里跑。
+        // 标准版因此不承诺「卸载即消失」，只承诺「配置还原 + 调 disable()」。
+        // Custom 版没有这个问题：L2 被强制禁用（见 HotfixPolicy#customBuild），
+        // 根本不会有模块被加载，所以这里的卸载 == 真的卸载（只还原配置，没有残留代码）。
         return null;
     }
 
@@ -657,7 +705,7 @@ public final class HotfixLoader {
                 PackageInfo info = inspectPackage(zip);
                 classCount = info.classCount;
                 classBytes = info.classBytes;
-                codeAllowed = !(info.hasClass && !policy.allowCodePatches());
+                codeAllowed = !(info.hasClass && codePatchesForbidden());
             } catch (PatchRejected rejected) {
                 return new CheckResult(Failure.UNREADABLE, rejected.getMessage(),
                         apiOk, api, id, requires, requiresOk, signatureChecked, signatureOk,
@@ -727,7 +775,7 @@ public final class HotfixLoader {
         StringBuilder yaml = new StringBuilder();
         yaml.append("id: ").append(sanitize(id)).append("-export\n");
         yaml.append("api: ").append(API_VERSION).append('\n');
-        yaml.append("description: 由 /lb hotfix export 导出\n");
+        yaml.append("description: 由 /lbc hotfix export 导出\n");
         yaml.append("rules:\n");
         for (Map.Entry<String, Object> rule : entry.rules.entrySet()) {
             yaml.append("  ").append(rule.getKey()).append(": ")
@@ -968,10 +1016,30 @@ public final class HotfixLoader {
         }
     }
 
+    /**
+     * 补丁模块的父加载器。
+     *
+     * <p>Custom 版的纵深防御：<b>绝不</b>把 bin 的核心类加载器交给补丁模块。</p>
+     *
+     * <p>为什么要专门防这一手：Custom 版的 {@code CoreClassLoader} 是子优先加载器，
+     * 补丁模块若以它为父，就能直接看见 bin/ 编译出来的核心类 —— 那样一次运行期里
+     * 就可能同时存在「jar 内置核心」「bin 核心」「补丁 class」三处版本，
+     * 而 {@code CoreClassLoader} 的硬规矩是「找不到就抛 ClassNotFoundException，不回落旧核心」，
+     * 两套加载语义混在一起极难排查。</p>
+     *
+     * <p>Custom 版本来就禁 L2，正常根本走不到这里；但这里再挡一层，
+     * 保证「将来有人改了闸门」也不会悄悄打开这条混版路径。</p>
+     */
     private ClassLoader parentClassLoader() {
         LiteBrawlPlugin plugin = host.plugin();
         if (plugin != null) {
-            return plugin.getClass().getClassLoader();
+            ClassLoader loader = plugin.getClass().getClassLoader();
+            if (policy.customBuild() && CustomBuild.loaderChainHasCustomLoader(loader)) {
+                // 不给 bin 的加载器：改用插件自身的加载器（jar 内置类），补丁 class
+                // 只能看见 jar 里的类，看不见 bin 编译产物。
+                return HotfixLoader.class.getClassLoader();
+            }
+            return loader;
         }
         return HotfixLoader.class.getClassLoader();
     }

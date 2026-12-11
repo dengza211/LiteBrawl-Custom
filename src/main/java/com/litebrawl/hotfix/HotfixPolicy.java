@@ -207,6 +207,8 @@ public final class HotfixPolicy {
     private final boolean loadOnStart;
     private final boolean allowCodePatches;
     private final boolean allowPlayerCommands;
+    private final boolean customBuild;
+    private final String customReason;
     private final List<ConsoleSpec> consoleSpecs;
     private final List<String> denyPrefixes;
     private final List<String> warnPrefixes;
@@ -223,6 +225,8 @@ public final class HotfixPolicy {
                           boolean loadOnStart,
                           boolean allowCodePatches,
                           boolean allowPlayerCommands,
+                          boolean customBuild,
+                          String customReason,
                           List<ConsoleSpec> consoleSpecs,
                           List<String> denyPrefixes,
                           List<String> warnPrefixes,
@@ -238,6 +242,8 @@ public final class HotfixPolicy {
         this.loadOnStart = loadOnStart;
         this.allowCodePatches = allowCodePatches;
         this.allowPlayerCommands = allowPlayerCommands;
+        this.customBuild = customBuild;
+        this.customReason = customReason;
         this.consoleSpecs = List.copyOf(consoleSpecs);
         this.denyPrefixes = List.copyOf(denyPrefixes);
         this.warnPrefixes = List.copyOf(warnPrefixes);
@@ -252,7 +258,14 @@ public final class HotfixPolicy {
 
     /** 从插件读配置（生产路径）。 */
     public static HotfixPolicy from(LiteBrawlPlugin plugin) {
-        return from(plugin.getConfig(), plugin.getDataFolder().toPath());
+        // 先判定是不是 Custom 版：这个判定决定 L2 是否被强制禁用，
+        // 与 config.yml 里的任何开关无关（见 CustomBuild 的说明）。
+        boolean customBuild = CustomBuild.isCustomBuild(
+                plugin.getClass().getClassLoader(), plugin.getClass());
+        String customReason = customBuild
+                ? CustomBuild.customReason(plugin.getClass().getClassLoader(), plugin.getClass())
+                : null;
+        return from(plugin.getConfig(), plugin.getDataFolder().toPath(), customBuild, customReason);
     }
 
     /**
@@ -262,6 +275,23 @@ public final class HotfixPolicy {
      * @param dataFolder 插件数据目录，公钥文件从这里找
      */
     public static HotfixPolicy from(FileConfiguration config, Path dataFolder) {
+        return from(config, dataFolder, false, null);
+    }
+
+    /**
+     * 从配置读出一个策略快照，并显式指定「是不是 Custom 版」。
+     *
+     * <p>Custom 版时：{@code allowCodePatches} 与 {@code allowPlayerCommands} 被
+     * <b>强制置 false</b>，且这个强制发生在档位判定<b>之后</b> —— 也就是说
+     * 即使服主把 {@code hotfix.level} 设成 {@code permissive}、把
+     * {@code hotfix.allow-code-patches} 设成 {@code true}，L2 代码补丁在 Custom 版
+     * 依然被禁用。这是「机制级强制」，不是「配置级开关」。</p>
+     *
+     * @param customBuild 是否为 Custom 版
+     * @param customReason 判定依据的可读说明（不是 Custom 版时传 null）
+     */
+    public static HotfixPolicy from(FileConfiguration config, Path dataFolder,
+                                    boolean customBuild, String customReason) {
         List<String> warnings = new ArrayList<>();
 
         // 档位：缺失或非法都落到 balanced，但非法要告警
@@ -296,6 +326,25 @@ public final class HotfixPolicy {
             allowPlayerCommands = true;
         }
 
+        // Custom 版的强制禁用：放在档位判定之后，配置与档位都盖不住它。
+        //
+        // 理由（设计文档 §7.1）：
+        //  - L2 代码补丁会引入第三个 class 来源，与 bin/ 的核心类可能混版；
+        //    Custom 的 CoreClassLoader 明令「找不到就抛 ClassNotFoundException，不回落旧核心」，
+        //    而 JVM 的类不可卸载 → unload 只能还原配置，代码还在内存里，
+        //    会做出「显示为已卸载、实际类还在跑」的假象。Custom 版本来就把
+        //    「类不能卸载 → 改代码必须重启」写成硬限制，所以干脆不给 L2。
+        //  - cmd-as 是「以玩家身份执行命令」，同样越过白名单边界，且与 Custom 的
+        //    「改代码走 bin/」分工冲突。
+        // 分工：Custom 改代码走 bin/（冷重启），热更新只做数值与临时活动。
+        if (customBuild) {
+            allowCodePatches = false;
+            allowPlayerCommands = false;
+            warnings.add("LiteBrawl-Custom 版不支持代码补丁（L2）与 cmd-as 动作，已强制关闭"
+                    + "（与 hotfix.level / hotfix.allow-code-patches 无关）；"
+                    + "改代码请编辑 " + "bin/ 目录下的 .java 后重启服务器");
+        }
+
         List<ConsoleSpec> specs = resolveConsoleSpecs(config, level, warnings);
 
         List<String> deny = normalizePrefixes(config.getStringList("hotfix.rule-deny-prefixes"));
@@ -327,6 +376,7 @@ public final class HotfixPolicy {
                 : loadTrustedKeys(keyFile, warnings);
 
         return new HotfixPolicy(level, enabled, loadOnStart, allowCodePatches, allowPlayerCommands,
+                customBuild, customReason,
                 specs, deny, warn, keys, maxPatchBytes, maxClassFiles, maxClassBytes, keyFile,
                 legacyAutoLoad, warnings);
     }
@@ -481,6 +531,7 @@ public final class HotfixPolicy {
     /** 复制一份策略并改掉 class 文件数量上限（测试与将来的接线用；策略本身不可变）。 */
     public HotfixPolicy withMaxClassFiles(int maxClassFiles) {
         return new HotfixPolicy(level, enabled, loadOnStart, allowCodePatches, allowPlayerCommands,
+                customBuild, customReason,
                 consoleSpecs, denyPrefixes, warnPrefixes, trustedKeys, maxPatchBytes, maxClassFiles,
                 maxClassBytes, publicKeyFile, legacyAutoLoadPresent, warnings);
     }
@@ -488,6 +539,7 @@ public final class HotfixPolicy {
     /** 复制一份策略并改掉 class 文件体积上限。 */
     public HotfixPolicy withMaxClassBytes(long maxClassBytes) {
         return new HotfixPolicy(level, enabled, loadOnStart, allowCodePatches, allowPlayerCommands,
+                customBuild, customReason,
                 consoleSpecs, denyPrefixes, warnPrefixes, trustedKeys, maxPatchBytes, maxClassFiles,
                 maxClassBytes, publicKeyFile, legacyAutoLoadPresent, warnings);
     }
@@ -495,6 +547,15 @@ public final class HotfixPolicy {
     /** 复制一份策略并改掉补丁包体积上限。 */
     public HotfixPolicy withMaxPatchBytes(int maxPatchBytes) {
         return new HotfixPolicy(level, enabled, loadOnStart, allowCodePatches, allowPlayerCommands,
+                customBuild, customReason,
+                consoleSpecs, denyPrefixes, warnPrefixes, trustedKeys, maxPatchBytes, maxClassFiles,
+                maxClassBytes, publicKeyFile, legacyAutoLoadPresent, warnings);
+    }
+
+    /** 复制一份策略并改掉 class 文件数量上限（测试用）。 */
+    public HotfixPolicy withCodePatchesAllowed(boolean allowed) {
+        return new HotfixPolicy(level, enabled, loadOnStart, allowed, allowPlayerCommands,
+                customBuild, customReason,
                 consoleSpecs, denyPrefixes, warnPrefixes, trustedKeys, maxPatchBytes, maxClassFiles,
                 maxClassBytes, publicKeyFile, legacyAutoLoadPresent, warnings);
     }
@@ -522,6 +583,21 @@ public final class HotfixPolicy {
 
     public boolean allowPlayerCommands() {
         return allowPlayerCommands;
+    }
+
+    /**
+     * 当前是不是 LiteBrawl-Custom（bin 分发版）。
+     *
+     * <p>判定依据见 {@link CustomBuild}：靠类加载器与父类链，
+     * <b>不靠 config.yml 的 custom-bin.enabled</b>。</p>
+     */
+    public boolean customBuild() {
+        return customBuild;
+    }
+
+    /** 判定为 Custom 版的依据（可读说明）；不是 Custom 版时返回 null。 */
+    public String customReason() {
+        return customReason;
     }
 
     /** 可信公钥。 */
@@ -650,8 +726,16 @@ public final class HotfixPolicy {
      *
      * <p>strict 一律禁止；permissive 全开；balanced 需要服主显式打开开关，且命令必须命中
      * LiteBrawl 自己的白名单子命令（且不带额外参数）。</p>
+     *
+     * <p><b>Custom 版一律禁止</b>：判定放在档位分支之前，
+     * 否则 permissive 档会在第一行直接放行，绕过 {@code allowPlayerCommands} 开关。</p>
      */
     public boolean playerCommandAllowed(String command) {
+        if (customBuild) {
+            // Custom 版的硬限制：cmd-as 表达「以玩家身份执行命令」，
+            // 越过动作面白名单的边界，与 Custom「改代码走 bin/」的分工冲突。
+            return false;
+        }
         if (level == Level.PERMISSIVE) {
             return true;
         }

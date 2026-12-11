@@ -36,7 +36,7 @@ import static org.junit.jupiter.api.Assertions.assertTrue;
  * <ol>
  *   <li>默认必须是<b>关</b>的（{@code hotfix.enabled} 与 {@code hotfix.load-on-start} 都关）；</li>
  *   <li>老键 {@code hotfix.auto-load} 必须<b>被忽略</b>，否则老服主升级后自动加载会被意外打开；</li>
- *   <li>{@code /lb hotfix} 走<b>独立</b>的权限节点 {@code litebrawl.hotfix}。</li>
+ *   <li>{@code /lbc hotfix} 走<b>独立</b>的权限节点 {@code litebrawl.hotfix}。</li>
  * </ol>
  */
 class HotfixWiringTest {
@@ -155,7 +155,7 @@ class HotfixWiringTest {
     }
 
     @Test
-    @DisplayName("总开关关着时：手动 /lb hotfix load 也被拒")
+    @DisplayName("总开关关着时：手动 /lbc hotfix load 也被拒")
     void disabledHotfixRejectsManualLoad(@TempDir Path temp) throws Exception {
         Path data = temp.resolve("data");
         HotfixTestSupport.FakeHost host = new HotfixTestSupport.FakeHost(data);
@@ -210,7 +210,7 @@ class HotfixWiringTest {
     // ---------------- 命令权限 ----------------
 
     @Test
-    @DisplayName("/lb hotfix 走独立权限节点 litebrawl.hotfix")
+    @DisplayName("/lbc hotfix 走独立权限节点 litebrawl.hotfix")
     void hotfixSubcommandUsesItsOwnPermissionNode() {
         assertEquals("litebrawl.hotfix", RootCommand.requiredPermission("hotfix"));
         assertEquals("litebrawl.hotfix", RootCommand.requiredPermission("HOTFIX"));
@@ -289,7 +289,7 @@ class HotfixWiringTest {
     // ---------------- 语言文件 ----------------
 
     @Test
-    @DisplayName("/lb hotfix 用到的语言键两份语言文件都有")
+    @DisplayName("/lbc hotfix 用到的语言键两份语言文件都有")
     void everyHotfixLanguageKeyExistsInBothLanguageFiles() throws IOException {
         Set<String> used = hotfixKeysUsedInCode();
         assertTrue(used.size() >= 60,

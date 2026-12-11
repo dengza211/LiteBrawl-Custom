@@ -218,9 +218,9 @@ public final class LiteBrawlPlugin extends CoreBase {
         applyWorldRules();
 
         getLogger().info("LiteBrawl 已启用 · 存储=" + storage.describe());
-        getLogger().info("更新方式：停服 → 换 jar → 起服（常规更新）；"
-                + "热更新默认关闭，放好公钥后用 /lb hotfix load <文件> 手动加载"
-                + "（加载热更新 ≈ 给服务器装插件，先看 /lb hotfix policy）");
+        getLogger().info("更新方式：改代码改 bin/ 下的 .java 后重启（冷重启）；"
+                + "热更新默认关闭，放好公钥后用 /lbc hotfix load <文件> 手动加载"
+                + "（加载热更新 ≈ 给服务器装插件，先看 /lbc hotfix policy）");
         warnLegacyHotFixFolder();
         if (maps.active().isEmpty()) {
             getLogger().warning("还没有配置任何地图。使用 /maps create <目录名> <显示名> 开始。");
@@ -257,7 +257,7 @@ public final class LiteBrawlPlugin extends CoreBase {
      * 周期榜数据定期清理：日 / 周 / 月 / 年榜每期每个玩家一行，不清理就会无限膨胀。
      *
      * <p>启动时先异步清一次，之后每 6 小时一次。保留天数每次现读配置，
-     * 所以 {@code /litebrawl reload} 改完立即生效；设为 0 表示不清理。</p>
+     * 所以 {@code /lbc reload} 改完立即生效；设为 0 表示不清理。</p>
      */
     private void startPeriodCleanup() {
         Runnable purge = () -> {
@@ -314,15 +314,16 @@ public final class LiteBrawlPlugin extends CoreBase {
                 "",
                 " 可选：",
                 "   /map bar set <榜单>   在脚下生成全息榜（左键/右键切时间维度）",
-                "   /lb npc set shop      在脚下生成商店 NPC",
-                "   /lb boost start coins 600 2   开 10 分钟双倍硬币",
-                "   /lb status            随时查看运行状态",
+                "   /lbc npc set shop     在脚下生成商店 NPC",
+                "   /lbc boost start coins 600 2   开 10 分钟双倍硬币",
+                "   /lbc status           随时查看运行状态",
                 "",
-                " 更新方式（本版本不支持热更新）：",
-                "   停服 → 换 jar → 起服",
-                "   /lb reload 只重读 config.yml / messages.yml，不重载已加载的类",
+                " 更新方式：",
+                "   改代码 → 编辑 bin/ 下的 .java → 重启（冷重启）",
+                "   改数值 → 热更新补丁（默认关闭，见 config.yml 的 hotfix 段）",
+                "   /lbc reload 只重读 config.yml / messages.yml，不重载已加载的类",
                 "",
-                " 配置都在 plugins/LiteBrawl/ 下：",
+                " 配置都在 plugins/LiteBrawl-Custom/ 下：",
                 "   config.yml    主配置（装备/经济/地图/假人/外观…）",
                 "   messages.yml  播报文案",
                 "   详细说明见插件目录的 README.md",
@@ -350,13 +351,14 @@ public final class LiteBrawlPlugin extends CoreBase {
                     "5. 玩家进服点大厅的下界之星开始",
                     "",
                     "常用命令：",
-                    "  /lb status                      运行状态",
+                    "  /lbc status                     运行状态",
                     "  /map bar set kills_week         生成击杀周榜（左键/右键切维度）",
-                    "  /lb npc set shop                生成商店 NPC",
-                    "  /lb boost start coins 600 2     双倍硬币 10 分钟",
+                    "  /lbc npc set shop               生成商店 NPC",
+                    "  /lbc boost start coins 600 2    双倍硬币 10 分钟",
                     "",
-                    "更新方式（本版本不支持热更新）：停服 → 换 jar → 起服",
-                    "  /lb reload 只重读 config.yml / messages.yml，不重载已加载的类",
+                    "更新方式：改代码改 bin/ 下的 .java 后重启（冷重启）；",
+                    "  改数值用热更新补丁（默认关闭，见 config.yml 的 hotfix 段）",
+                    "  /lbc reload 只重读 config.yml / messages.yml，不重载已加载的类",
                     "",
                     "详细配置项见 config.yml 里的中文注释。"
             ), java.nio.charset.StandardCharsets.UTF_8);
@@ -456,7 +458,7 @@ public final class LiteBrawlPlugin extends CoreBase {
         }
     }
 
-    /** /litebrawl reload：重读磁盘配置 + 重建运行时组件。 */
+    /** /lbc reload：重读磁盘配置 + 重建运行时组件。 */
     public void reload() {
         reloadConfig();
         reloadRuntime();
@@ -467,7 +469,7 @@ public final class LiteBrawlPlugin extends CoreBase {
     /**
      * 重新读一次热更新策略（档位、开关、白名单、公钥）。
      *
-     * <p>服主改完 config.yml 执行 {@code /lb reload} 就切换档位，不用发新 jar。</p>
+     * <p>服主改完 config.yml 执行 {@code /lbc reload} 就切换档位，不用发新 jar。</p>
      */
     public void refreshHotfixPolicy() {
         if (hotfixes == null) {
@@ -481,7 +483,7 @@ public final class LiteBrawlPlugin extends CoreBase {
      * 热更新用：把规则写进内存 config，然后立刻生效。
      *
      * <p>语义与原版一致：写完要重建运行时，否则改掉的数值要等到下一次
-     * {@code /lb reload} 才生效，服主会以为补丁没生效。</p>
+     * {@code /lbc reload} 才生效，服主会以为补丁没生效。</p>
      */
     public void applyRuntimeOverrides(java.util.Map<String, Object> overrides) {
         if (overrides == null || overrides.isEmpty()) {
@@ -501,7 +503,7 @@ public final class LiteBrawlPlugin extends CoreBase {
         messages.load();
         cosmetics.load();
         shop.load();
-        // 直接改 maps.yml 后 /lb reload 原来不生效（只有网页保存那条路会额外 load），
+        // 直接改 maps.yml 后 /lbc reload 原来不生效（只有网页保存那条路会额外 load），
         // 同一个文件两条路径行为不同（D10）
         maps.load();
         boards.reload();
@@ -608,7 +610,7 @@ public final class LiteBrawlPlugin extends CoreBase {
         return storage;
     }
 
-    /** 热更新加载器（默认关闭；用法见 {@code /lb hotfix policy}）。 */
+    /** 热更新加载器（默认关闭；用法见 {@code /lbc hotfix policy}）。 */
     public HotfixLoader hotfixes() {
         return hotfixes;
     }

@@ -901,7 +901,7 @@ public final class RootCommand implements TabExecutor {
     }
 
     /**
-     * {@code /lb hotfix}：热更新的管理入口。
+     * {@code /lbc hotfix}：热更新的管理入口。
      *
      * <p>权限节点 {@code litebrawl.hotfix}（与 {@code litebrawl.admin} 并列）。
      * 文案全部走语言文件：玩家与管理员看到的每一句话都在 lang/ 里，
@@ -1042,8 +1042,13 @@ public final class RootCommand implements TabExecutor {
                 "count", String.valueOf(result.classCount()),
                 "bytes", String.valueOf(result.classBytes()));
         if (!result.codePatchAllowed()) {
-            plugin.messages().send(sender, "cmd.hotfix.check-code-forbidden",
-                    "level", plugin.hotfixPolicy().level().name().toLowerCase(Locale.ROOT));
+            if (plugin.hotfixPolicy().customBuild()) {
+                // Custom 版：不是档位问题，是版本硬限制 —— 文案要说清楚，避免服主去改档位碰壁。
+                plugin.messages().send(sender, "cmd.hotfix.check-code-forbidden-custom");
+            } else {
+                plugin.messages().send(sender, "cmd.hotfix.check-code-forbidden",
+                        "level", plugin.hotfixPolicy().level().name().toLowerCase(Locale.ROOT));
+            }
         }
         plugin.messages().send(sender, "cmd.hotfix.check-rules", "count", String.valueOf(result.ruleCount()));
         if (!result.deniedKeys().isEmpty()) {
@@ -1115,7 +1120,7 @@ public final class RootCommand implements TabExecutor {
         }
     }
 
-    /** {@code /lb hotfix policy}：把当前档位与全部生效的白名单摊开给服主自查。 */
+    /** {@code /lbc hotfix policy}：把当前档位与全部生效的白名单摊开给服主自查。 */
     private void hotfixPolicy(CommandSender sender) {
         com.litebrawl.hotfix.HotfixPolicy policy = plugin.hotfixPolicy();
         if (policy == null) {
@@ -1156,10 +1161,20 @@ public final class RootCommand implements TabExecutor {
         if (policy.requireSignature() && policy.trustedKeyIds().isEmpty()) {
             plugin.messages().send(sender, "cmd.hotfix.policy.no-keys");
         }
+        // Custom 版：明确说明 L2 被强制禁用、以及判定依据与正确的改代码路径。
+        // 这是 Custom 与标准版最实质的差别，必须让服主在命令输出里一眼看到。
+        if (policy.customBuild()) {
+            plugin.messages().send(sender, "cmd.hotfix.policy.custom-notice");
+            plugin.messages().send(sender, "cmd.hotfix.policy.custom-reason",
+                    "reason", policy.customReason() == null
+                            ? plugin.messages().text(sender, "cmd.hotfix.value-none")
+                            : policy.customReason());
+            plugin.messages().send(sender, "cmd.hotfix.policy.custom-split");
+        }
         plugin.messages().send(sender, "cmd.hotfix.policy.equivalence");
     }
 
-    /** {@code /lb hotfix keys}：显示已配置的公钥指纹。 */
+    /** {@code /lbc hotfix keys}：显示已配置的公钥指纹。 */
     private void hotfixKeys(CommandSender sender) {
         com.litebrawl.hotfix.HotfixPolicy policy = plugin.hotfixPolicy();
         plugin.messages().send(sender, "cmd.hotfix.keys-header");

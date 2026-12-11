@@ -181,10 +181,20 @@ class LangFileCoverageTest {
     }
 
     @Test
-    void bothLanguagesHaveTheSameNumberOfKeys() throws IOException {
-        assertEquals(keysOf(LANG_DIR.resolve("zh_CN.yml")).size(),
-                keysOf(LANG_DIR.resolve("en_US.yml")).size(),
-                "两份语言文件的键数不一致");
+    void bothLanguagesHaveTheSameKeySet() throws IOException {
+        Set<String> zh = keysOf(LANG_DIR.resolve("zh_CN.yml"));
+        Set<String> en = keysOf(LANG_DIR.resolve("en_US.yml"));
+
+        // 只比「键数相同」是不够的：两边各错一个（一边多一个 a、一边多一个 b）也会一样多，
+        // 而结果就是某一种语言的玩家看到键名。这里比集合本身。
+        Set<String> onlyZh = new LinkedHashSet<>(zh);
+        onlyZh.removeAll(en);
+        Set<String> onlyEn = new LinkedHashSet<>(en);
+        onlyEn.removeAll(zh);
+
+        assertTrue(onlyZh.isEmpty(), "这些键只有 zh_CN.yml 有（en_US.yml 会显示键名）：" + onlyZh);
+        assertTrue(onlyEn.isEmpty(), "这些键只有 en_US.yml 有（zh_CN.yml 会显示键名）：" + onlyEn);
+        assertEquals(zh, en, "两份语言文件的键集必须完全一致");
     }
 
     // ---------------- 工具 ----------------

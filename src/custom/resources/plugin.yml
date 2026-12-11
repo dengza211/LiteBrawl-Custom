@@ -15,9 +15,14 @@ description: 小型大乱斗 · bin 分发版（可整份改代码）/ 随机出
 
 commands:
   # 根命令只保留 lbc：/lb 与 /litebrawl 属于上游，注册了就会在原版同装时抢命令。
+  #
+  # 这里不写 permission（与标准版 /lb 同样的理由）：Bukkit 的命令 permission 是整条
+  # 命令级别的，写上就会把非管理员挡在 /lbc lang 之外；而 /lbc lang 是玩家命令。
+  # 管理类子命令改在 RootCommand 里逐个校验：
+  #   - /lbc hotfix 走 litebrawl.hotfix（比改配置更严一档）
+  #   - 其余管理类子命令走 litebrawl.admin
   lbc:
     description: LiteBrawl-Custom 管理命令（bin 诊断：/lbc bin）
-    permission: litebrawl.admin
     usage: /lbc help
   maps:
     description: 地图管理
@@ -75,8 +80,11 @@ permissions:
   litebrawl.admin:
     description: 管理地图、排行榜、经济
     default: op
+  litebrawl.hotfix:
+    description: 加载 / 卸载热更新补丁（加载热更新 ≈ 给服务器装插件，比改配置更严一档；Custom 版只支持声明式补丁，不含代码补丁）
+    default: op
   litebrawl.bypass.build:
-    description: 永久允许绕过方块保护（平时用 /lb build 临时代替）
+    description: 永久允许绕过方块保护（平时用 /lbc build 临时代替）
     default: false
   litebrawl.bypass.lethal:
     description: 免疫即死方块（站上去不会死）

@@ -38,8 +38,10 @@ First start creates `plugins/LiteBrawl-Custom/` containing `bin/` (source you ma
 (rebuilt every start), `bin-state.txt` (sync baseline), `bin-manifest.txt` (shipped sha256 list),
 `config.yml`, `messages.yml`, `litebrawl.db`, `backups/`.
 
-Upgrading from 1.0.4 may leave an old `HotFix/` folder behind. The hotfix mechanism was removed in
-1.1.0, so it is never loaded and the console tells you it can be deleted — just remove it.
+Upgrading from 1.0.4 may leave an old `HotFix/` folder behind. Since 1.1.1 the hotfix mechanism is
+back, but it is **disabled by default** (`hotfix.enabled: false`), and old patches are rejected
+because they carry no signature — the console reports how many old patches need re-signing (it
+never deletes them). If you do not want hotfixes, just remove the whole `HotFix/` folder.
 
 The web console listens on `127.0.0.1:8787`; the token is **not** printed to the log — read
 `web.token` from `config.yml`.
@@ -61,19 +63,85 @@ and bots, keep separate player data, and both want port 8787. Enable only one of
   `bin/` folder for a full re-extract. `custom-bin.enabled: false` in `config.yml` bypasses `bin/` entirely.
 - Not editable: the startup layer (`com/litebrawl/boot/*`), `plugin.yml`, and `build/`.
 
-## Updating (cold restart only)
+## Updating: code via `bin/`, values via hotfix
 
-This build does **not** support hotfixes. There is exactly one way to update:
-**stop the server → replace the jar → start the server**.
+> **This build has two update routes, and they cover different things:**
+>
+> | What you want to change | Route | Restart? |
+> |---|---|---|
+> | **Code logic** (reward formulas, announcements, rule checks) | Edit the `.java` files under `bin/` | **Yes** — the restart recompiles and loads them |
+> | **Config values** (bounty, kits, durations, temporary events) | A hotfix patch (`.hotfix`) | No |
+>
+> - Hotfixes support **declarative patches (L1) only**: config overrides plus notifications.
+>   **Code patches (L2, packages containing `.class`) are force-disabled in LiteBrawl-Custom**,
+>   and no config setting can turn them back on.
+> - `/lbc reload` only re-reads `config.yml` / `messages.yml`; it never reloads already-loaded classes
+>   and never recompiles `bin/`.
+> - `/lbc bin sync` only re-syncs files; `/lbc hotfix` is the hotfix management entry point
+>   (requires the `litebrawl.hotfix` permission).
 
-- `/lbc reload` only re-reads `config.yml` / `messages.yml`; it never reloads already-loaded classes
-  and never recompiles `bin/`.
-- The old `plugins/LiteBrawl-Custom/HotFix/` folder is no longer loaded (the console tells you it can
-  be deleted).
-- The `/lbc hotfix` command is gone; typing it tells you to do a cold restart.
+### Why code patches (L2) are disabled in the Custom build
 
-Editing your own `bin/` code follows the same route: edit the file → restart (the restart recompiles
-and loads the new classes). `/lbc bin sync` only re-syncs files, `/lbc reload` only reloads config.
+Three things stack up:
+
+1. **A third class source.** The Custom build already has two sources of core classes: the `bin/`
+   compilation output (child-first) and the jar's built-in classes (fallback backup). A patch module
+   carrying `.class` could make three versions of the core coexist at runtime, while
+   `CoreClassLoader`'s hard rule is "throw `ClassNotFoundException`, never fall back to the old core".
+   Two loading semantics mixed together are extremely hard to debug.
+2. **Classes cannot be unloaded → unload would be fake.** The JVM cannot unload a loaded class.
+   A patch `unload` can only restore config while the code keeps running in memory — that is exactly
+   the "shows as unloaded, still running" illusion. The Custom build already documents
+   "classes cannot be unloaded → changing code requires a restart" as a hard limit, so it should not
+   open another door that cannot honour that guarantee.
+3. **Duplicated functionality.** Custom's `bin/` already covers "change the code": edit, restart,
+   done. Adding runtime class loading would leave server owners unable to tell whether their `bin/`
+   edit actually took effect.
+
+So the split is fixed: **in Custom, change code through `bin/` (cold restart); hotfixes only change
+values and temporary events.**
+
+Whether this is the Custom build is decided by the **class loader and the superclass chain**
+(`CoreClassLoader` / `CoreBase`) — **not** by `custom-bin.enabled` in `config.yml`, because that is
+a server-owner-editable setting and server owners who upgraded from Custom to the standard build
+still have `custom-bin.enabled: true` on disk, which would cause a false verdict. So even with
+`hotfix.level: permissive` and `hotfix.allow-code-patches: true`, code patches are rejected here.
+
+### How to use hotfixes
+
+Hotfixes are **disabled by default** (`hotfix.enabled: false`). To enable them:
+
+1. Generate an Ed25519 key pair; put the public key in
+   `plugins/LiteBrawl-Custom/hotfix-keys.txt` (one base64 public key per line).
+2. Set `hotfix.enabled: true` in `config.yml` (leave `hotfix.load-on-start` at `false` for now).
+3. Drop the patch package into `plugins/LiteBrawl-Custom/HotFix/`, then run
+   `/lbc hotfix check <file>` to validate it before loading.
+4. Load it with `/lbc hotfix load <file>`; `/lbc hotfix policy` shows the active policy and
+   trusted keys.
+
+A patch package is a zip containing a `hotfix.yml` manifest, for example:
+
+```yaml
+id: double-bounty
+api: 2
+enabled: true
+kind: rules          # only "rules" is supported in the Custom build
+rules:
+  bounty.base: "+15" # temporarily raise the bounty
+actions:
+  - "broadcast:<gold>[Event]</gold> <gray>Double bounty is on</gray>"
+auto-disable-after: 3600   # auto-unload and restore after one hour
+```
+
+See [`docs/hotfix.md`](docs/hotfix.md) for the full guide.
+
+> Note: notification actions (`broadcast:` / `title:` / `msg:` …) take their text from the patch
+> itself and **do not go through the language files**, so they are single-language. On a
+> multi-language server, send one action per language.
+
+Editing your own `bin/` code follows the cold-restart route: edit the file → restart (the restart
+recompiles and loads the new classes). `/lbc bin sync` only re-syncs files, `/lbc reload` only
+reloads config.
 
 During startup, files you never modified are overwritten by the new version; files you modified are kept
 and listed in the log. Files removed upstream are kept locally with a notice. The baseline is the
@@ -81,10 +149,10 @@ previously shipped content, so a kept file stays kept on later upgrades — whic
 receive upstream fixes until you merge them manually. Extract the official sources from the new jar
 (`jar xf ... lbc/payload`) and diff against `bin/` when you need to merge.
 
-Why cold restarts only: the JVM cannot unload the compiled classes, and the real plugin instance is the
+Why a cold restart for code: the JVM cannot unload the compiled classes, and the real plugin instance is the
 thin boot layer while the core is just an object it holds. Rebuilding the core in place would leave stale
 listeners, scheduled tasks, database connections and world references behind — riskier than a restart.
-The hotfix mechanism was removed entirely in 1.1.0 rather than kept as a half-working feature.
+Hotfixes only touch config values; they can never reach already-loaded classes.
 
 ## Troubleshooting
 
@@ -105,7 +173,11 @@ If a jar swap appears to have no effect, stop the server and delete `plugins/.pa
 
 ## Commands
 
-`/lbc`, `/maps` and `/map` require `litebrawl.admin` (default: op). The root command is `/lbc` only.
+`/maps` and `/map` require `litebrawl.admin` (default: op), as do the admin subcommands of `/lbc`
+(checked per subcommand in `RootCommand`). `/lbc` itself carries **no command-level permission** —
+that would lock players out of `/lbc lang`; player commands are unrestricted.
+`/lbc hotfix ...` requires `litebrawl.hotfix` (default: op), kept separate from `litebrawl.admin`
+so you can delegate "patch management" on its own. The root command is `/lbc` only.
 
 | Command | Purpose |
 |---|---|
@@ -121,12 +193,22 @@ If a jar swap appears to have no effect, stop the server and delete `plugins/.pa
 | `/lbc bin` / `bin sync` / `bin path` | Payload diagnostics / re-sync / paths |
 | `/maps create\|list\|select\|delete`, `/map setspawn\|scan\|info\|next\|bar` | Map management |
 
+Hotfix subcommands (permission `litebrawl.hotfix`):
+`/lbc hotfix list | info <id> | check <file> | load <file> | reload <id> | reloadall |
+unload <id> | export <id> | policy | keys`.
+
+> This build supports declarative patches (L1) only: packages containing `.class` and `cmd-as:`
+> actions are always rejected, no config setting changes that
+> (see [Why code patches (L2) are disabled in the Custom build](#why-code-patches-l2-are-disabled-in-the-custom-build)).
+
 Player commands: `/start`, `/shop`, `/stats`, `/top`, `/board`, `/sb`, `/team`, `/cosmetic`, `/spawn`,
 `/vote`, `/play`, `/link`.
 
 ## Known limitations
 
-- Cold restart only: code changes need a restart (the restart recompiles and loads them).
+- Code changes need a cold restart: edit `bin/` then restart (the restart recompiles and loads them).
+- Hotfixes only change values, never code. Declarative patches (L1) work; code patches (L2, packages
+  containing `.class`) are force-disabled in the Custom build and no config setting re-enables them.
 - Only `com.litebrawl.*` is editable; the boot layer and `plugin.yml` ship inside the jar.
 - Compilation runs on the main thread during startup, adding a few seconds.
 - Added `.java` files are compiled but are not treated as shipped files (one warning per start).

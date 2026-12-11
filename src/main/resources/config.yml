@@ -12,13 +12,13 @@
 # ============================================================
 
 # ---------------- 语言 ----------------
-# 文案全在 plugins/LiteBrawl/lang/<代码>.yml 里（随插件带 zh_CN 与 en_US）。
+# 文案全在 plugins/LiteBrawl-Custom/lang/<代码>.yml 里（随插件带 zh_CN 与 en_US）。
 #   default      服务器默认语言。全息排行榜与 NPC 名字固定用它（它们是一份实体/牌子，
 #                按玩家切要拆成每玩家一份，成本不划算）；玩家没选过语言、
 #                客户端语言也匹配不到时同样用它。
 #   auto-detect  首次进服是否按客户端语言自动选一次。选完会写进玩家档案，
 #                之后玩家换客户端语言不会覆盖他的选择。
-# 玩家随时可以用 /lb lang 自己切换，选择会持久化到档案里。
+# 玩家随时可以用 /lbc lang 自己切换，选择会持久化到档案里。
 language:
   default: zh_CN
   auto-detect: true
@@ -490,7 +490,7 @@ anti-farm:
   min-factor: 0.1
 
 # ---------------- 双倍加成 ----------------
-# 三种开启方式：/lb boost start 手动、定时（/lb boost schedule）、事件触发（下面 triggers）
+# 三种开启方式：/lbc boost start 手动、定时（/lbc boost schedule）、事件触发（下面 triggers）
 boost:
   start-message: "<gold>双倍%type%</gold> <gray>开启</gray> <dark_gray>·</dark_gray> <white>x%multiplier%</white> <gray>持续 %seconds% 秒（%scope%）</gray>"
   end-message: "<gray>%type%加成已结束。</gray>"
@@ -577,13 +577,17 @@ protection:
   block-dealing: true
 
 # ---------------- 热更新 ----------------
-# 热更新 = 把一个 .hotfix 包（zip）放进 <数据目录>/HotFix/，用它临时改配置、发通知、
-# 紧急热修代码。详见 docs/hotfix.md。
+# 热更新 = 把一个 .hotfix 包（zip）放进 plugins/LiteBrawl-Custom/HotFix/，用它临时改配置、
+# 发通知。详见 docs/hotfix.md。
 #
 # ⚠ 加载热更新 ≈ 给服务器装插件：签名包能执行代码、跑白名单命令。
-#   动手之前先看 /lb hotfix policy 把当前档位与白名单摊开看清楚。
+#   动手之前先看 /lbc hotfix policy 把当前档位与白名单摊开看清楚。
+#
+# ⚠ Custom 版只提供声明式补丁（L1）：带 .class 的代码补丁（L2）与 cmd-as 动作一律被拒，
+#   而且这个禁用不受下面的 level / allow-code-patches 影响（判定靠类加载器与父类链）。
+#   改代码请编辑 plugins/LiteBrawl-Custom/bin/ 下的 .java 后重启服务器。
 hotfix:
-  # 总开关。false = 完全不碰 HotFix/ 目录，/lb hotfix 全部拒绝。
+  # 总开关。false = 完全不碰 HotFix/ 目录，/lbc hotfix 全部拒绝。
   # 本版本默认关闭：不配置就等于 1.1.0 的行为（更新只能停服 → 换 jar → 起服）。
   enabled: false
 
@@ -591,21 +595,24 @@ hotfix:
   # 注意：这是新键名（不是老版本的 hotfix.auto-load），老配置里的旧键会被忽略并告警。
   load-on-start: false
 
-  # 安全档位（改完执行 /lb reload 生效，不用发新 jar）：
+  # 安全档位（改完执行 /lbc reload 生效，不用发新 jar）：
   #   strict     —— 只允许声明式补丁，且必须签名；禁止任何代码模块与 console 动作
   #   balanced   —— 允许声明式补丁（必须签名）+ 允许带签名的代码补丁；console 走白名单
   #   permissive —— 不要求签名，允许代码模块与任意 console/cmd-as 动作（≈ 原版行为）
+  # Custom 版注意：无论选哪一档，代码补丁（L2）与 cmd-as 都被强制禁用——见本节开头的说明。
   level: balanced
 
   # 公钥文件：每行一个 Base64 的 Ed25519 公钥（X.509 SubjectPublicKeyInfo）。
   # 文件不在网页面板的可编辑白名单里 —— 公钥不要放进 config.yml。
   public-key-file: hotfix-keys.txt
 
-  # 是否允许带 .class 的代码补丁（strict 档强制 false；Custom 版强制 false）。
+  # 是否允许带 .class 的代码补丁（strict 档强制 false；Custom 版恒为 false，
+  # 在这里写 true 也不会生效——Custom 版改代码走 bin/）。
   allow-code-patches: true
 
   # 是否允许 cmd-as: 动作（以玩家身份执行命令）。默认 false；
   # 即使打开也只允许 LiteBrawl 自己的白名单子命令，且目标必须是 OP。
+  # Custom 版恒为禁用（与 allow-code-patches 同理，写 true 也不会生效）。
   allow-player-commands: false
 
   # console: 动作的命令白名单（balanced 档）。按空格分词后逐词比较。
@@ -713,11 +720,11 @@ web:
   open-browser: true
 
 # ---------------- 自动备份 ----------------
-# 把所有配置文件和数据库打成 zip 放到 plugins/LiteBrawl/backups/
+# 把所有配置文件和数据库打成 zip 放到 plugins/LiteBrawl-Custom/backups/
 # 改完配置后悔了、误删了数据，都能从备份里捞回来
 backup:
   enabled: true
-  # 每隔多少小时备份一次；0 = 不自动备份（仍可用 /lb backup now 手动备份）
+  # 每隔多少小时备份一次；0 = 不自动备份（仍可用 /lbc backup now 手动备份）
   interval-hours: 24
   # 最多保留几份，超出的按时间从旧到新删除；0 = 不清理
   keep: 10

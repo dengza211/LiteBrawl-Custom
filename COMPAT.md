@@ -42,25 +42,36 @@
 
 > 热更新自 v1.1.1 起恢复，但**默认关闭**（`hotfix.enabled: false`）：不配置就等于
 > 没有这个功能，更新方式仍然只有一种——**停服 → 换 jar → 起服**；
-> `/lb reload` 只重读 `config.yml` / `messages.yml`，不重载已加载的类。
+> `/lbc reload` 只重读 `config.yml` / `messages.yml`，不重载已加载的类。
 > 详见 [docs/hotfix.md](docs/hotfix.md)。
+
+> **与标准版 LiteBrawl 的差别：Custom 版的代码补丁（L2）被强制禁用。**
+> 含 `.class` 的补丁包一律被拒，manifest 里声明 `module:` 也一律被拒，
+> 且这个禁用**不受 `hotfix.level` / `hotfix.allow-code-patches` 影响**——
+> 判定依据是类加载器与父类链，不是配置项。
+> 声明式补丁（L1：改配置数值 + 发通知）两边都可用。
+> 理由与完整说明见 [README 的「为什么代码补丁（L2）在 Custom 版被禁用」](README.md#为什么代码补丁l2在-custom-版被禁用)。
 
 ### 从 1.1.0 升级到 1.1.1（热更新相关）
 
 | 变化 | 行为 | 服主要做什么 |
 | --- | --- | --- |
-| `hotfix.enabled` | 新键，默认 `false` | 想用就改成 `true`，然后 `/lb reload` |
+| `hotfix.enabled` | 新键，默认 `false` | 想用就改成 `true`，然后 `/lbc reload` |
 | `hotfix.load-on-start` | 新键，默认 `false` | 老配置里**没有**这个键 → 升级后不会意外自动加载 |
 | `hotfix.auto-load` | **旧键，已废弃并被忽略** | 启动时打一条 WARNING；键留着不报错，可自行删除 |
-| `hotfix.level` | 新键，默认 `balanced` | 可选 `strict` / `balanced` / `permissive`，改完 `/lb reload` 生效 |
+| `hotfix.level` | 新键，默认 `balanced` | 可选 `strict` / `balanced` / `permissive`，改完 `/lbc reload` 生效。**注意：Custom 版无论选哪档都不允许代码补丁** |
+| `hotfix.allow-code-patches` | 新键，默认 `true` | **Custom 版忽略这个键**，代码补丁恒为禁用 |
 | `hotfix.public-key-file` | 新键，默认 `hotfix-keys.txt` | 公钥文件放在数据目录，**不要**放进 `config.yml` |
 | 老 `HotFix/` 目录 | **不自动删除**，只提示 | 里面的老补丁没有签名，strict / balanced 档会被拒；需要就重新签名，不需要可以自己删 |
-| 老 `.hotfix` 包 | manifest 格式没变（`api: 2`） | 用 `HotfixSigner` 重新签名即可；含 `console:op` 之类动作的包在 balanced 档会被整包拒 |
-| 权限 | 新增 `litebrawl.hotfix`（默认 op） | 与 `litebrawl.admin` 并列，可分开给 |
+| 老 `.hotfix` 包 | manifest 格式没变（`api: 2`） | 用 `HotfixSigner` 重新签名即可；含 `console:op` 之类动作的包在 balanced 档会被整包拒；**含 `.class` 的包在 Custom 版一律被拒** |
+| 权限 | 新增 `litebrawl.hotfix`（默认 op） | 与 `litebrawl.admin` 并列，可分开给；子命令挂在 `/lbc hotfix` 下 |
 | 数据库 / 表结构 | **无变化** | 无需清库 |
 
 > **注意**：沿用旧键名 `hotfix.auto-load` 的话，老服主升级后自动加载会被意外打开——
 > 这正是新键改名的原因。老键一律忽略并告警。
+
+> **注意**：Custom 版的 `hotfix.enabled` 等开关只控制「热更新开不开」，
+> 不控制「能不能装代码补丁」——后者由版本本身强制，不给服主留口子。
 
 ## 实施阶段
 

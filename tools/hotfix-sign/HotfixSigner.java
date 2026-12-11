@@ -99,7 +99,7 @@ public final class HotfixSigner {
 
         System.out.println("私钥: " + keyFile.toAbsolutePath() + "（绝对不要进服务器）");
         System.out.println("公钥: " + pubFile.toAbsolutePath());
-        System.out.println("公钥内容（贴进 plugins/LiteBrawl/hotfix-keys.txt，一行一个）:");
+        System.out.println("公钥内容（贴进 plugins/LiteBrawl-Custom/hotfix-keys.txt，一行一个）:");
         System.out.println(pubBase64);
         System.out.println("指纹: " + fingerprint(pair.getPublic()));
         System.out.println();
