@@ -10,21 +10,32 @@ import org.bukkit.event.EventHandler;
 import org.bukkit.event.Listener;
 import org.bukkit.event.inventory.InventoryClickEvent;
 import org.bukkit.event.inventory.InventoryDragEvent;
+import org.bukkit.event.player.PlayerQuitEvent;
 import org.bukkit.inventory.Inventory;
 import org.bukkit.inventory.InventoryHolder;
 import org.bukkit.inventory.ItemStack;
 import org.bukkit.inventory.meta.ItemMeta;
 
-import java.util.ArrayList;
+import java.util.LinkedHashMap;
 import java.util.List;
+import java.util.Map;
+import java.util.UUID;
+import java.util.concurrent.ConcurrentHashMap;
 
 /** 外观管理界面：列出已购买的外观，点击装备。 */
 public final class CosmeticGui implements Listener {
 
-    private static final int SIZE = 27;
-    private static final int SLOT_CLEAR = 22;
+    private static final int SIZE = 54;
+    private static final int CONTENT_START = 9;
+    private static final int CONTENT_END = 44;
+    private static final int PAGE_SIZE = CONTENT_END - CONTENT_START + 1;
+    private static final int SLOT_PREV = 45;
+    private static final int SLOT_CLEAR = 49;
+    private static final int SLOT_NEXT = 53;
+    private static final long PREVIEW_COOLDOWN_MS = 500L;
 
     private final LiteBrawlPlugin plugin;
+    private final Map<UUID, Long> previewAt = new ConcurrentHashMap<>();
 
     public CosmeticGui(LiteBrawlPlugin plugin) {
         this.plugin = plugin;
@@ -32,7 +43,14 @@ public final class CosmeticGui implements Listener {
 
     private static final class Holder implements InventoryHolder {
         private Inventory inventory;
-        private final List<Cosmetic> items = new ArrayList<>();
+        private final Map<Integer, Cosmetic> items = new LinkedHashMap<>();
+        private final int page;
+        private final int pages;
+
+        private Holder(int page, int pages) {
+            this.page = page;
+            this.pages = pages;
+        }
 
         @Override
         public Inventory getInventory() {
@@ -41,16 +59,23 @@ public final class CosmeticGui implements Listener {
     }
 
     public void open(Player player) {
-        Holder holder = new Holder();
+        open(player, 0);
+    }
+
+    public void open(Player player, int requestedPage) {
+        List<Cosmetic> owned = plugin.cosmetics().ownedOf(player);
+        int pages = pageCount(owned.size());
+        int page = Math.max(0, Math.min(pages - 1, requestedPage));
+        Holder holder = new Holder(page, pages);
         Inventory inventory = Bukkit.createInventory(holder, SIZE,
                 Msg.mini(plugin.messages().text(player, "gui.cosmetic.title")));
+        holder.inventory = inventory;
 
-        List<Cosmetic> owned = plugin.cosmetics().ownedOf(player);
-        int slot = 10;
-        for (Cosmetic cosmetic : owned) {
-            if (slot >= SLOT_CLEAR - 1) {
-                break;
-            }
+        int from = page * PAGE_SIZE;
+        int to = Math.min(owned.size(), from + PAGE_SIZE);
+        int slot = CONTENT_START;
+        for (int i = from; i < to; i++) {
+            Cosmetic cosmetic = owned.get(i);
             ItemStack stack = new ItemStack(Material.PAPER);
             ItemMeta meta = stack.getItemMeta();
             if (meta != null) {
@@ -62,12 +87,27 @@ public final class CosmeticGui implements Listener {
                                 "type", plugin.messages().text(player,
                                         "cosmetic.type." + cosmetic.type().name()))),
                         Msg.mini(plugin.messages().text(player, equipped
-                                ? "gui.cosmetic.entry.equipped" : "gui.cosmetic.entry.equip-hint"))
+                                ? "gui.cosmetic.entry.equipped" : "gui.cosmetic.entry.equip-hint")),
+                        Msg.mini(plugin.messages().text(player, "gui.cosmetic.entry.preview-hint"))
                 ));
                 stack.setItemMeta(meta);
             }
             inventory.setItem(slot++, stack);
-            holder.items.add(cosmetic);
+            holder.items.put(slot - 1, cosmetic);
+        }
+
+        if (pages > 1) {
+            inventory.setItem(4, pageItem(plugin.messages().text(player,
+                    "gui.cosmetic.item.page", "page", String.valueOf(page + 1),
+                    "pages", String.valueOf(pages))));
+            if (page > 0) {
+                inventory.setItem(SLOT_PREV, pageItem(plugin.messages().text(player,
+                        "gui.cosmetic.item.previous")));
+            }
+            if (page + 1 < pages) {
+                inventory.setItem(SLOT_NEXT, pageItem(plugin.messages().text(player,
+                        "gui.cosmetic.item.next")));
+            }
         }
 
         ItemStack clear = new ItemStack(Material.BARRIER);
@@ -92,6 +132,20 @@ public final class CosmeticGui implements Listener {
         player.openInventory(inventory);
     }
 
+    static int pageCount(int owned) {
+        return Math.max(1, (Math.max(0, owned) + PAGE_SIZE - 1) / PAGE_SIZE);
+    }
+
+    private ItemStack pageItem(String name) {
+        ItemStack stack = new ItemStack(Material.ARROW);
+        ItemMeta meta = stack.getItemMeta();
+        if (meta != null) {
+            meta.displayName(Msg.mini(name));
+            stack.setItemMeta(meta);
+        }
+        return stack;
+    }
+
     @EventHandler
     public void onClick(InventoryClickEvent event) {
         if (!(event.getInventory().getHolder() instanceof Holder holder)) {
@@ -106,6 +160,14 @@ public final class CosmeticGui implements Listener {
             return;
         }
         int slot = event.getRawSlot();
+        if (slot == SLOT_PREV && holder.page > 0) {
+            open(player, holder.page - 1);
+            return;
+        }
+        if (slot == SLOT_NEXT && holder.page + 1 < holder.pages) {
+            open(player, holder.page + 1);
+            return;
+        }
         if (slot == SLOT_CLEAR) {
             for (CosmeticType type : CosmeticType.values()) {
                 plugin.cosmetics().unequip(player, type);
@@ -114,11 +176,19 @@ public final class CosmeticGui implements Listener {
             player.closeInventory();
             return;
         }
-        int index = slot - 10;
-        if (index < 0 || index >= holder.items.size()) {
+        Cosmetic cosmetic = holder.items.get(slot);
+        if (cosmetic == null) {
             return;
         }
-        Cosmetic cosmetic = holder.items.get(index);
+        if (event.isRightClick()) {
+            long now = System.currentTimeMillis();
+            Long previous = previewAt.put(player.getUniqueId(), now);
+            if (previous != null && now - previous < PREVIEW_COOLDOWN_MS) {
+                return;
+            }
+            plugin.cosmetics().preview(player, cosmetic);
+            return;
+        }
         String error = plugin.cosmetics().equip(player, cosmetic.id());
         if (error != null) {
             plugin.messages().sendText(player, error);
@@ -126,7 +196,7 @@ public final class CosmeticGui implements Listener {
             plugin.messages().send(player, "gui.personal.msg.equipped",
                     "name", Msg.plain(Msg.mini(cosmetic.name())));
         }
-        open(player);
+        open(player, holder.page);
     }
 
     @EventHandler
@@ -134,6 +204,11 @@ public final class CosmeticGui implements Listener {
         if (event.getInventory().getHolder() instanceof Holder) {
             event.setCancelled(true);
         }
+    }
+
+    @EventHandler
+    public void onQuit(PlayerQuitEvent event) {
+        previewAt.remove(event.getPlayer().getUniqueId());
     }
 
     static Component emptyLine() {

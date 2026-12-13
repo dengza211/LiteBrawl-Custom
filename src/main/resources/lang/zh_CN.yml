@@ -435,12 +435,18 @@ gui:
     entry:
       type: "<gray>类型：</gray><white>%type%</white>"
       equipped: "<green>已装备</green>"
-      equip-hint: "<yellow>点击装备</yellow>"
+      equip-hint: "<yellow>左键装备</yellow>"
+      preview-hint: "<gray>右键预览</gray>"
     item:
       clear: "<red>全部卸下</red>"
+      previous: "<yellow>上一页</yellow>"
+      next: "<yellow>下一页</yellow>"
+      page: "<white>第 %page% / %pages% 页</white>"
     empty:
       name: "<gray>还没有外观</gray>"
       hint: "<gray>去 <white>/shop</white> 买吧</gray>"
+    msg:
+      preview: "<gray>外观预览：</gray><white>%name%</white>"
   board:
     title: "<dark_gray>排行榜</dark_gray> <dark_gray>|</dark_gray> <white>%title%</white>"
     empty: "<gray>暂无数据</gray>"
