@@ -226,6 +226,20 @@ public final class Profile {
         clearPending();
     }
 
+    /** 在同一把锁内完成扣款和权益变更，避免只保存其中一半。 */
+    public synchronized boolean spendCoinsAtomically(long amount, Runnable changes) {
+        if (amount < 0L || changes == null) {
+            return false;
+        }
+        if (coins < amount) {
+            return false;
+        }
+        coins -= amount;
+        changes.run();
+        touch();
+        return true;
+    }
+
     /** 清掉「载入期间攒下的改动」标记（合并完成 / 确认数据有效之后）。 */
     private void clearPending() {
         pendingCoins = 0L;

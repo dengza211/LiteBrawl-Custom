@@ -52,6 +52,18 @@ kit:
   # 默认弓带力量 I（留空 = 不加附魔）
   bow-enchants:
     power: 1
+  # 弓和剑一样支持显示名、Lore、模型数据与发光
+  bow-name: "<aqua><bold>LiteBrawl 长弓</bold></aqua>"
+  bow-lore:
+    - "<gray>稳定、轻巧的远程武器</gray>"
+  bow-custom-model-data: 0
+  bow-glow: false
+  sword-name: "<red><bold>LiteBrawl 战刃</bold></red>"
+  sword-lore:
+    - "<gray>人人相同的基础武器</gray>"
+    - "<dark_gray>击杀、连杀、生存</dark_gray>"
+  sword-custom-model-data: 0
+  sword-glow: false
   # 剑的附魔（默认无）
   sword-enchants: {}
   arrows: 4
@@ -100,6 +112,16 @@ rules:
   death-message: "<gray>%victim%</gray> <dark_gray>被</dark_gray> <white>%killer%</white> <dark_gray>击败了</dark_gray>"
   death-message-unknown: "<gray>%victim%</gray> <dark_gray>阵亡了</dark_gray>"
 
+# ---------------- 第三方兼容 ----------------
+compatibility:
+  # 安装了 NoCheatPlus 时，仅豁免无攻击冷却可能误判的速度/攻击频率检查
+  nocheatplus: true
+
+# 玩家自定义武器名称；首次购买和后续修改分别计费
+weapon-rename:
+  initial-cost: 499
+  change-cost: 99
+
 # ---------------- 击杀 / 助杀奖励 ----------------
 rewards:
   kill:
@@ -132,6 +154,8 @@ rotation:
   seconds: 600
   # 提前多少秒广播提醒，0 = 不提醒
   announce-seconds: 30
+  # 倒计时最后 N 秒禁止加入旧战场；此时点击开始会预约下一张地图
+  join-lock-seconds: 15
   # ORDER = 按注册顺序轮换；VOTE = 切到票数最高的地图（玩家 /vote <地图id>）
   mode: ORDER
   announce: "<gray>%seconds% 秒后轮换地图…</gray>"
@@ -173,7 +197,7 @@ chat:
 # 你给出最终道具清单后，照着这个结构继续加即可。
 shop:
   title: "<dark_gray>杂货铺"
-  rows: 3
+  rows: 6
   # 只有没进战场时才能打开商店
   lobby-only: true
   items:
@@ -200,11 +224,11 @@ shop:
       amount: 1
       price: 8
       potion-effect: SPEED
-      duration: 400
+      duration: 2400
       amplifier: 0
       name: "<aqua>迅捷药水</aqua>"
       lore:
-        - "<gray>速度 I · 20 秒</gray>"
+        - "<gray>速度 I · 2 分钟</gray>"
         - "<gray>价格：<gold>%price%</gold> 硬币</gray>"
     healing:
       slot: 14
@@ -224,11 +248,11 @@ shop:
       amount: 1
       price: 18
       potion-effect: STRENGTH
-      duration: 160
+      duration: 600
       amplifier: 0
       name: "<red>力量药水</red>"
       lore:
-        - "<gray>力量 I · 8 秒</gray>"
+        - "<gray>力量 I · 30 秒</gray>"
         - "<gray>价格：<gold>%price%</gold> 硬币</gray>"
     quiver:
       slot: 16
@@ -329,6 +353,334 @@ shop:
       lore:
         - "<gray>名字后显示 [富可敌国]</gray>"
         - "<gray>价格：<gold>%price%</gold> 硬币</gray>"
+    golden_apple_bundle:
+      slot: 27
+      material: GOLDEN_APPLE
+      amount: 3
+      price: 12
+      name: "<gold>金苹果 ×3</gold>"
+      lore:
+        - "<gray>一次购买三个，下一局发放</gray>"
+        - "<gray>价格：<gold>%price%</gold> 硬币</gray>"
+    ender_pearl_bundle:
+      slot: 28
+      material: ENDER_PEARL
+      amount: 3
+      price: 35
+      name: "<light_purple>末影珍珠 ×3</light_purple>"
+    regeneration:
+      slot: 29
+      material: POTION
+      amount: 1
+      price: 16
+      potion-effect: REGENERATION
+      duration: 200
+      amplifier: 1
+      name: "<light_purple>再生药水 II</light_purple>"
+    fire_resistance:
+      slot: 30
+      material: POTION
+      amount: 1
+      price: 12
+      potion-effect: FIRE_RESISTANCE
+      duration: 600
+      amplifier: 0
+      name: "<gold>抗火药水</gold>"
+    jump_boost:
+      slot: 31
+      material: POTION
+      amount: 1
+      price: 10
+      potion-effect: JUMP_BOOST
+      duration: 600
+      amplifier: 1
+      name: "<green>跳跃药水 II</green>"
+    invisibility:
+      slot: 32
+      material: POTION
+      amount: 1
+      price: 18
+      potion-effect: INVISIBILITY
+      duration: 300
+      amplifier: 0
+      name: "<gray>隐身药水</gray>"
+    absorption:
+      slot: 33
+      material: POTION
+      amount: 1
+      price: 14
+      potion-effect: ABSORPTION
+      duration: 600
+      amplifier: 1
+      name: "<yellow>伤害吸收药水</yellow>"
+    cosmetic_effect_lightning:
+      slot: 34
+      material: PAPER
+      amount: 1
+      price: 90
+      special: cosmetic
+      cosmetic: effect_lightning
+      name: "<aqua>特效：雷霆击杀</aqua>"
+    cosmetic_effect_flame:
+      slot: 35
+      material: PAPER
+      amount: 1
+      price: 75
+      special: cosmetic
+      cosmetic: effect_flame
+      name: "<red>特效：烈焰击杀</red>"
+    cosmetic_effect_heart:
+      slot: 36
+      material: PAPER
+      amount: 1
+      price: 65
+      special: cosmetic
+      cosmetic: effect_heart
+      name: "<pink>特效：爱心击杀</pink>"
+    cosmetic_effect_soul:
+      slot: 37
+      material: PAPER
+      amount: 1
+      price: 75
+      special: cosmetic
+      cosmetic: effect_soul
+      name: "<blue>特效：灵魂击杀</blue>"
+    cosmetic_effect_portal:
+      slot: 38
+      material: PAPER
+      amount: 1
+      price: 100
+      special: cosmetic
+      cosmetic: effect_portal
+      name: "<dark_purple>特效：末地传送</dark_purple>"
+    cosmetic_effect_explosion:
+      slot: 39
+      material: PAPER
+      amount: 1
+      price: 110
+      special: cosmetic
+      cosmetic: effect_explosion
+      name: "<gold>特效：爆炸击杀</gold>"
+    cosmetic_hit_crit:
+      slot: 40
+      material: PAPER
+      amount: 1
+      price: 70
+      special: cosmetic
+      cosmetic: hit_crit
+      name: "<yellow>命中：暴击星火</yellow>"
+    cosmetic_hit_sweep:
+      slot: 41
+      material: PAPER
+      amount: 1
+      price: 70
+      special: cosmetic
+      cosmetic: hit_sweep
+      name: "<white>命中：横扫冲击</white>"
+    cosmetic_death_explosion:
+      slot: 42
+      material: PAPER
+      amount: 1
+      price: 80
+      special: cosmetic
+      cosmetic: death_explosion
+      name: "<dark_red>阵亡：爆裂退场</dark_red>"
+    cosmetic_spawn_teleport:
+      slot: 43
+      material: PAPER
+      amount: 1
+      price: 85
+      special: cosmetic
+      cosmetic: spawn_teleport
+      name: "<dark_aqua>进场：传送门</dark_aqua>"
+    cosmetic_trail_flame:
+      slot: 44
+      material: PAPER
+      amount: 1
+      price: 60
+      special: cosmetic
+      cosmetic: trail_flame
+      name: "<red>箭矢轨迹：烈焰</red>"
+    cosmetic_trail_end_rod:
+      slot: 45
+      material: PAPER
+      amount: 1
+      price: 80
+      special: cosmetic
+      cosmetic: trail_end_rod
+      name: "<white>箭矢轨迹：末地烛光</white>"
+    cosmetic_trail_heart:
+      slot: 46
+      material: PAPER
+      amount: 1
+      price: 70
+      special: cosmetic
+      cosmetic: trail_heart
+      name: "<pink>箭矢轨迹：爱心</pink>"
+    cosmetic_trail_witch:
+      slot: 47
+      material: PAPER
+      amount: 1
+      price: 75
+      special: cosmetic
+      cosmetic: trail_witch
+      name: "<light_purple>箭矢轨迹：女巫魔法</light_purple>"
+    cosmetic_title_void:
+      slot: 48
+      material: NAME_TAG
+      amount: 1
+      price: 95
+      special: cosmetic
+      cosmetic: title_void
+      name: "<dark_purple>称号：虚空行者</dark_purple>"
+    cosmetic_death_lava:
+      slot: 49
+      material: MAGMA_CREAM
+      amount: 1
+      price: 80
+      special: cosmetic
+      cosmetic: death_lava
+      name: "<gold>阵亡：岩浆爆发</gold>"
+    cosmetic_death_soul_fire:
+      slot: 50
+      material: SOUL_TORCH
+      amount: 1
+      price: 85
+      special: cosmetic
+      cosmetic: death_soul_fire
+      name: "<aqua>阵亡：灵魂火</aqua>"
+    cosmetic_death_void:
+      slot: 51
+      material: ENDER_EYE
+      amount: 1
+      price: 95
+      special: cosmetic
+      cosmetic: death_void
+      name: "<dark_purple>阵亡：虚空裂隙</dark_purple>"
+    cosmetic_death_wither:
+      slot: 52
+      material: WITHER_SKELETON_SKULL
+      amount: 1
+      price: 110
+      special: cosmetic
+      cosmetic: death_wither
+      name: "<dark_gray>阵亡：凋灵哀嚎</dark_gray>"
+    cosmetic_death_phantom:
+      slot: 53
+      material: PHANTOM_MEMBRANE
+      amount: 1
+      price: 90
+      special: cosmetic
+      cosmetic: death_phantom
+      name: "<blue>阵亡：幻影消散</blue>"
+    cosmetic_spawn_lightning:
+      slot: 0
+      material: LIGHTNING_ROD
+      amount: 1
+      price: 90
+      special: cosmetic
+      cosmetic: spawn_lightning
+      name: "<aqua>进场：闪电降临</aqua>"
+    weapon_rename:
+      slot: 17
+      material: NAME_TAG
+      amount: 1
+      price: 499
+      special: weapon_rename
+      name: "<gold>自定义武器名称</gold>"
+      lore:
+        - "<gray>首次改名 <gold>499</gold> 硬币</gray>"
+        - "<gray>之后每次 <gold>99</gold> 硬币</gray>"
+        - "<gray>支持 &a &b &c &l 颜色格式</gray>"
+        - "<yellow>点击查看命令</yellow>"
+    cosmetic_effect_dragon:
+      slot: 22
+      material: DRAGON_BREATH
+      amount: 1
+      price: 115
+      special: cosmetic
+      cosmetic: effect_dragon
+      name: "<dark_purple>特效：龙息击杀</dark_purple>"
+    cosmetic_spawn_flame:
+      slot: 1
+      material: FIRE_CHARGE
+      amount: 1
+      price: 80
+      special: cosmetic
+      cosmetic: spawn_flame
+      name: "<red>进场：烈焰降临</red>"
+    cosmetic_spawn_cloud:
+      slot: 2
+      material: WHITE_WOOL
+      amount: 1
+      price: 70
+      special: cosmetic
+      cosmetic: spawn_cloud
+      name: "<white>进场：云朵降临</white>"
+    cosmetic_spawn_heart:
+      slot: 3
+      material: POPPY
+      amount: 1
+      price: 75
+      special: cosmetic
+      cosmetic: spawn_heart
+      name: "<pink>进场：爱心降临</pink>"
+    cosmetic_spawn_enchant:
+      slot: 4
+      material: ENCHANTED_BOOK
+      amount: 1
+      price: 95
+      special: cosmetic
+      cosmetic: spawn_enchant
+      name: "<light_purple>进场：附魔降临</light_purple>"
+    cosmetic_trail_crit:
+      slot: 5
+      material: ARROW
+      amount: 1
+      price: 65
+      special: cosmetic
+      cosmetic: trail_crit
+      name: "<yellow>轨迹：暴击星火</yellow>"
+    cosmetic_trail_soul:
+      slot: 6
+      material: SOUL_TORCH
+      amount: 1
+      price: 75
+      special: cosmetic
+      cosmetic: trail_soul
+      name: "<blue>轨迹：灵魂之光</blue>"
+    cosmetic_trail_dragon:
+      slot: 7
+      material: DRAGON_BREATH
+      amount: 1
+      price: 95
+      special: cosmetic
+      cosmetic: trail_dragon
+      name: "<dark_purple>轨迹：龙息</dark_purple>"
+    cosmetic_trail_enchant:
+      slot: 8
+      material: EXPERIENCE_BOTTLE
+      amount: 1
+      price: 85
+      special: cosmetic
+      cosmetic: trail_enchant
+      name: "<light_purple>轨迹：附魔符文</light_purple>"
+    cosmetic_trail_cloud:
+      slot: 9
+      material: FEATHER
+      amount: 1
+      price: 65
+      special: cosmetic
+      cosmetic: trail_cloud
+      name: "<white>轨迹：云迹</white>"
+    cosmetic_trail_cherry:
+      slot: 10
+      material: CHERRY_SAPLING
+      amount: 1
+      price: 80
+      special: cosmetic
+      cosmetic: trail_cherry
+      name: "<pink>轨迹：樱花</pink>"
 
 # ---------------- 全息排行榜 ----------------
 boards:
@@ -543,10 +895,13 @@ bots:
   auto: true
   min-players: 3
   count: 4
+  archer-percent: 30
   # 大师的比例（百分比），剩下的都是新手
   master-percent: 50
   # 大师假人的攻击力（新手固定 0，打不出伤害）
   master-damage: 4.0
+  archer-damage: 3.0
+  archer-bow-power: 1
   # 假人是否静音（不播放僵尸叫声；屏蔽怪物后仍听到声音通常就是它）
   silent: true
   # 假人被打死后自动复活（保留大师/新手身份）
@@ -559,6 +914,9 @@ bots:
     novice:
       coins: 1
       exp: 1
+    archer:
+      coins: 2
+      exp: 2
 
 # ---------------- 世界规则 ----------------
 # 地图默认是"静态"的：时间不走、天气不变，保证每一局环境一致
@@ -668,6 +1026,213 @@ cosmetics:
       name: "<gold>不死图腾特效</gold>"
       particle: TOTEM_OF_UNDYING
       count: 40
+      sound: ENTITY_PLAYER_LEVELUP
+    effect_lightning:
+      type: KILL_EFFECT
+      name: "<aqua>雷霆击杀</aqua>"
+      price: 90
+      particle: ELECTRIC_SPARK
+      count: 55
+      sound: ENTITY_LIGHTNING_BOLT_IMPACT
+    effect_flame:
+      type: KILL_EFFECT
+      name: "<red>烈焰击杀</red>"
+      price: 75
+      particle: FLAME
+      count: 45
+      sound: ITEM_FIRECHARGE_USE
+    effect_heart:
+      type: KILL_EFFECT
+      name: "<pink>爱心击杀</pink>"
+      price: 65
+      particle: HEART
+      count: 25
+      sound: BLOCK_NOTE_BLOCK_BELL
+    effect_soul:
+      type: KILL_EFFECT
+      name: "<blue>灵魂击杀</blue>"
+      price: 75
+      particle: SOUL
+      count: 35
+      sound: BLOCK_SOUL_SAND_BREAK
+    effect_portal:
+      type: KILL_EFFECT
+      name: "<dark_purple>末地传送</dark_purple>"
+      price: 100
+      particle: PORTAL
+      count: 60
+      sound: BLOCK_PORTAL_TRAVEL
+    effect_explosion:
+      type: KILL_EFFECT
+      name: "<gold>爆炸击杀</gold>"
+      price: 110
+      particle: EXPLOSION
+      count: 3
+      sound: ENTITY_GENERIC_EXPLODE
+    effect_dragon:
+      type: KILL_EFFECT
+      name: "<dark_purple>龙息击杀</dark_purple>"
+      price: 115
+      particle: DRAGON_BREATH
+      count: 60
+      sound: ENTITY_ENDER_DRAGON_GROWL
+    hit_crit:
+      type: HIT_EFFECT
+      name: "<yellow>暴击星火</yellow>"
+      price: 70
+      particle: CRIT
+      count: 12
+      sound: ENTITY_PLAYER_ATTACK_CRIT
+    hit_sweep:
+      type: HIT_EFFECT
+      name: "<white>横扫冲击</white>"
+      price: 70
+      particle: SWEEP_ATTACK
+      count: 5
+      sound: ENTITY_PLAYER_ATTACK_SWEEP
+    death_explosion:
+      type: DEATH_EFFECT
+      name: "<dark_red>爆裂退场</dark_red>"
+      price: 80
+      particle: EXPLOSION
+      count: 5
+      sound: ENTITY_GENERIC_EXPLODE
+    spawn_teleport:
+      type: SPAWN_EFFECT
+      name: "<dark_aqua>传送门</dark_aqua>"
+      price: 85
+      particle: PORTAL
+      count: 50
+      sound: ENTITY_ENDERMAN_TELEPORT
+    trail_flame:
+      type: PROJECTILE_TRAIL
+      name: "<red>烈焰轨迹</red>"
+      price: 60
+      particle: FLAME
+      count: 1
+    trail_end_rod:
+      type: PROJECTILE_TRAIL
+      name: "<white>末地烛光</white>"
+      price: 80
+      particle: END_ROD
+      count: 1
+    trail_heart:
+      type: PROJECTILE_TRAIL
+      name: "<pink>爱心轨迹</pink>"
+      price: 70
+      particle: HEART
+      count: 1
+    trail_witch:
+      type: PROJECTILE_TRAIL
+      name: "<light_purple>女巫魔法</light_purple>"
+      price: 75
+      particle: WITCH
+      count: 2
+    death_lava:
+      type: DEATH_EFFECT
+      name: "<gold>岩浆爆发</gold>"
+      price: 80
+      particle: LAVA
+      count: 50
+      sound: BLOCK_LAVA_POP
+    death_soul_fire:
+      type: DEATH_EFFECT
+      name: "<aqua>灵魂火</aqua>"
+      price: 85
+      particle: SOUL_FIRE_FLAME
+      count: 45
+      sound: ENTITY_BLAZE_HURT
+    death_void:
+      type: DEATH_EFFECT
+      name: "<dark_purple>虚空裂隙</dark_purple>"
+      price: 95
+      particle: PORTAL
+      count: 70
+      sound: ENTITY_ENDERMAN_TELEPORT
+    death_wither:
+      type: DEATH_EFFECT
+      name: "<dark_gray>凋灵哀嚎</dark_gray>"
+      price: 110
+      particle: SMOKE
+      count: 55
+      sound: ENTITY_WITHER_DEATH
+    death_phantom:
+      type: DEATH_EFFECT
+      name: "<blue>幻影消散</blue>"
+      price: 90
+      particle: ASH
+      count: 50
+      sound: ENTITY_PHANTOM_DEATH
+    spawn_lightning:
+      type: SPAWN_EFFECT
+      name: "<aqua>闪电降临</aqua>"
+      price: 90
+      particle: ELECTRIC_SPARK
+      count: 70
+      sound: ENTITY_LIGHTNING_BOLT_THUNDER
+    spawn_flame:
+      type: SPAWN_EFFECT
+      name: "<red>烈焰降临</red>"
+      price: 80
+      particle: FLAME
+      count: 60
+      sound: ITEM_FIRECHARGE_USE
+    spawn_cloud:
+      type: SPAWN_EFFECT
+      name: "<white>云朵降临</white>"
+      price: 70
+      particle: CLOUD
+      count: 55
+    spawn_heart:
+      type: SPAWN_EFFECT
+      name: "<pink>爱心降临</pink>"
+      price: 75
+      particle: HEART
+      count: 35
+      sound: BLOCK_NOTE_BLOCK_BELL
+    spawn_enchant:
+      type: SPAWN_EFFECT
+      name: "<light_purple>附魔降临</light_purple>"
+      price: 95
+      particle: ENCHANT
+      count: 80
+      sound: BLOCK_ENCHANTMENT_TABLE_USE
+    trail_crit:
+      type: PROJECTILE_TRAIL
+      name: "<yellow>暴击星火</yellow>"
+      price: 65
+      particle: CRIT
+      count: 1
+    trail_soul:
+      type: PROJECTILE_TRAIL
+      name: "<blue>灵魂之光</blue>"
+      price: 75
+      particle: SOUL
+      count: 1
+    trail_dragon:
+      type: PROJECTILE_TRAIL
+      name: "<dark_purple>龙息</dark_purple>"
+      price: 95
+      particle: DRAGON_BREATH
+      count: 1
+    trail_enchant:
+      type: PROJECTILE_TRAIL
+      name: "<light_purple>附魔符文</light_purple>"
+      price: 85
+      particle: ENCHANT
+      count: 2
+    trail_cloud:
+      type: PROJECTILE_TRAIL
+      name: "<white>云迹</white>"
+      price: 65
+      particle: CLOUD
+      count: 1
+    trail_cherry:
+      type: PROJECTILE_TRAIL
+      name: "<pink>樱花</pink>"
+      price: 80
+      particle: CHERRY_LEAVES
+      count: 2
     chat_gold:
       type: CHAT_EFFECT
       name: "<gold>金色聊天前缀</gold>"
@@ -693,6 +1258,10 @@ cosmetics:
       type: TITLE
       name: "<gold>称号：富可敌国</gold>"
       message: "<gold>富可敌国</gold>"
+    title_void:
+      type: TITLE
+      name: "<dark_purple>称号：虚空行者</dark_purple>"
+      message: "<dark_purple>虚空行者</dark_purple>"
 
 # ---------------- 网页配置管理 ----------------
 # 浏览器打开 http://127.0.0.1:8787/?token=<下面的 token> 即可在线改配置

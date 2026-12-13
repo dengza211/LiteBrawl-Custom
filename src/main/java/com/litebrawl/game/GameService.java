@@ -1,6 +1,7 @@
 package com.litebrawl.game;
 
 import com.litebrawl.LiteBrawlPlugin;
+import com.litebrawl.compat.NoCheatPlusCompat;
 import com.litebrawl.data.Profile;
 import com.litebrawl.map.LiteMap;
 import com.litebrawl.util.Msg;
@@ -25,6 +26,8 @@ public final class GameService {
 
     private final LiteBrawlPlugin plugin;
     private final Set<UUID> playing = ConcurrentHashMap.newKeySet();
+    private final Set<UUID> queuedNextMap = ConcurrentHashMap.newKeySet();
+    private boolean startingQueued;
 
     public GameService(LiteBrawlPlugin plugin) {
         this.plugin = plugin;
@@ -36,11 +39,13 @@ public final class GameService {
 
     public void markPlaying(Player player) {
         playing.add(player.getUniqueId());
+        queuedNextMap.remove(player.getUniqueId());
     }
 
     /** 回到大厅：清空状态、传送到地图出生点、发开始物品。 */
     public void prepareLobby(Player player) {
         playing.remove(player.getUniqueId());
+        NoCheatPlusCompat.setCombat(player, false);
         plugin.quivers().clear(player.getUniqueId());
         // 回大厅 = 任何进行中的观战/待观战/待自动再进场都作废。
         // 统一在这里收口，/spawn、返回大厅物品、切图、进服全走同一条路径（D6 的教训）。
@@ -72,6 +77,21 @@ public final class GameService {
 
     /** 右键「开始」或 /start。 */
     public void start(Player player) {
+        if (isPlaying(player)) {
+            plugin.messages().send(player, "game.already-playing");
+            return;
+        }
+        if (!startingQueued && plugin.rotation().joinLocked()) {
+            boolean added = queuedNextMap.add(player.getUniqueId());
+            plugin.messages().send(player, added
+                    ? "game.next-map-queued" : "game.next-map-queued-already");
+            return;
+        }
+        plugin.profiles().get(player);
+        if (!plugin.profiles().get(player).isHydrated()) {
+            plugin.messages().send(player, "game.profile-not-ready");
+            return;
+        }
         LiteMap map = plugin.maps().active().orElse(null);
         if (map == null) {
             plugin.messages().send(player, "game.no-map");
@@ -112,6 +132,8 @@ public final class GameService {
         player.setHealth(player.getMaxHealth());
         plugin.kits().giveKit(player);
         applyAttackSpeed(player, true);
+        NoCheatPlusCompat.setCombat(player, plugin.settings().compatibilityNoCheatPlus());
+        NoCheatPlusCompat.setCombat(player, plugin.settings().compatibilityNoCheatPlus());
         givePendingPurchases(player);
         player.teleportAsync(target);
         plugin.protection().protect(player);
@@ -364,6 +386,8 @@ public final class GameService {
     public void quit(Player player) {
         UUID id = player.getUniqueId();
         playing.remove(id);
+        queuedNextMap.remove(id);
+        NoCheatPlusCompat.setCombat(player, false);
         plugin.quivers().clear(id);
         plugin.combat().clear(id);
         // 按玩家维度的新状态同样要清（D6）：延迟任务、观战、连杀阶梯、本局统计
@@ -371,6 +395,22 @@ public final class GameService {
         plugin.spectate().cancel(id);
         plugin.killstreak().clear(id);
         plugin.settlement().clear(id);
+    }
+
+    /** 地图切换完成后，把预约玩家送入新战场。 */
+    public void startQueued() {
+        startingQueued = true;
+        try {
+            for (UUID id : List.copyOf(queuedNextMap)) {
+                queuedNextMap.remove(id);
+                Player player = Bukkit.getPlayer(id);
+                if (player != null && player.isOnline() && !isPlaying(player)) {
+                    start(player);
+                }
+            }
+        } finally {
+            startingQueued = false;
+        }
     }
 
     /**

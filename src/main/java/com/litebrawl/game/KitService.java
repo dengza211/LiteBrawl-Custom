@@ -47,9 +47,9 @@ public final class KitService {
 
         // 玩家自定义槽位优先，没调过就用预设布局
         inventory.setItem(plugin.playerSettings().slot(player, "sword", 0),
-                gear(settings.kitSword(), settings.swordEnchants()));
+                swordItem(player, settings));
         inventory.setItem(plugin.playerSettings().slot(player, "bow", 1),
-                gear(settings.kitBow(), settings.bowEnchants()));
+                bowItem(player, settings));
         inventory.setItem(plugin.playerSettings().slot(player, "arrows", 2),
                 new ItemStack(Material.ARROW, settings.kitArrows()));
         if (settings.kitFood() != null) {
@@ -155,6 +155,54 @@ public final class KitService {
 
     private ItemStack gear(Material material) {
         return gear(material, java.util.Map.of());
+    }
+
+    private ItemStack swordItem(Player player, Settings settings) {
+        ItemStack stack = gear(settings.kitSword(), settings.swordEnchants());
+        ItemMeta meta = stack.getItemMeta();
+        if (meta == null) {
+            return stack;
+        }
+        if (settings.swordName() != null && !settings.swordName().isBlank()) {
+            meta.displayName(Msg.mini(settings.swordName()));
+        }
+        if (!settings.swordLore().isEmpty()) {
+            meta.lore(settings.swordLore().stream().map(Msg::mini).toList());
+        }
+        if (settings.swordCustomModelData() > 0) {
+            meta.setCustomModelData(settings.swordCustomModelData());
+        }
+        if (settings.swordGlow()) {
+            meta.setEnchantmentGlintOverride(true);
+        }
+        plugin.weaponNames().apply(player, WeaponNameService.Weapon.SWORD, meta);
+        meta.addItemFlags(ItemFlag.HIDE_ATTRIBUTES);
+        stack.setItemMeta(meta);
+        return stack;
+    }
+
+    private ItemStack bowItem(Player player, Settings settings) {
+        ItemStack stack = gear(settings.kitBow(), settings.bowEnchants());
+        ItemMeta meta = stack.getItemMeta();
+        if (meta == null) {
+            return stack;
+        }
+        if (settings.bowName() != null && !settings.bowName().isBlank()) {
+            meta.displayName(Msg.mini(settings.bowName()));
+        }
+        if (!settings.bowLore().isEmpty()) {
+            meta.lore(settings.bowLore().stream().map(Msg::mini).toList());
+        }
+        if (settings.bowCustomModelData() > 0) {
+            meta.setCustomModelData(settings.bowCustomModelData());
+        }
+        if (settings.bowGlow()) {
+            meta.setEnchantmentGlintOverride(true);
+        }
+        plugin.weaponNames().apply(player, WeaponNameService.Weapon.BOW, meta);
+        meta.addItemFlags(ItemFlag.HIDE_ATTRIBUTES);
+        stack.setItemMeta(meta);
+        return stack;
     }
 
     private ItemStack gear(Material material,

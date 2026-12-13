@@ -12,6 +12,7 @@ api-version: '1.21'
 authors: [ DengzaDev ]
 website: https://github.com/dengza211/LiteBrawl-Custom
 description: 小型大乱斗 · bin 分发版（可整份改代码）/ 随机出生点 / 固定装备 / 组队免伤 / 赏金 / 硬币与等级 / 记分板
+softdepend: [ PlaceholderAPI, NoCheatPlus ]
 
 commands:
   # 根命令只保留 lbc：/lb 与 /litebrawl 属于上游，注册了就会在原版同装时抢命令。

@@ -178,6 +178,10 @@ error:
 # ---------------- round flow ----------------
 game:
   no-map: "<red>No map is active yet, ask an admin to run</red> <white>/maps create <folder> <name></white>"
+  already-playing: "<yellow>You are already in battle.</yellow>"
+  profile-not-ready: "<red>Your profile is still loading. Try again shortly.</red>"
+  next-map-queued: "<yellow>The map is about to rotate. You are queued for the next map.</yellow>"
+  next-map-queued-already: "<gray>You are already queued for the next map.</gray>"
   no-spawn: "<red>This map has no spawn point yet, ask an admin to run</red> <white>/map setspawn</white>"
   no-spawn-points: "<red>This map has no scanned spawn blocks yet, ask an admin to run</red> <white>/map scan</white>"
   bad-spawn: "<red>Invalid spawn point, the world may not be loaded.</red>"
@@ -515,6 +519,8 @@ team:
 
 # ---------------- shop ----------------
 shop:
+  weapon-rename:
+    hint: "<gold>Weapon rename</gold> <dark_gray>·</dark_gray> <gray>Use</gray> <white>/lbc weaponname sword|bow <name></white><newline><gray>First use </gray><gold>%initial%</gold><gray> coins, then </gray><gold>%change%</gold><gray> coins; supports </gray><white>&a &b &c &l</white>"
   combat-blocked: "<red>You cannot open the shop while in combat, come back to the lobby.</red>"
   delivery-failed: "<red>Your purchased items could not be delivered</red> <gray>· The save failed, they are kept, try joining a battle again.</gray>"
   error:
