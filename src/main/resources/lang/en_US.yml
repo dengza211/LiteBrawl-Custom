@@ -435,12 +435,18 @@ gui:
     entry:
       type: "<gray>Type:</gray> <white>%type%</white>"
       equipped: "<green>Equipped</green>"
-      equip-hint: "<yellow>Click to equip</yellow>"
+      equip-hint: "<yellow>Left click to equip</yellow>"
+      preview-hint: "<gray>Right click to preview</gray>"
     item:
       clear: "<red>Unequip all</red>"
+      previous: "<yellow>Previous page</yellow>"
+      next: "<yellow>Next page</yellow>"
+      page: "<white>Page %page% / %pages%</white>"
     empty:
       name: "<gray>No cosmetics yet</gray>"
       hint: "<gray>Go to <white>/shop</white> to buy some</gray>"
+    msg:
+      preview: "<gray>Cosmetic preview: </gray><white>%name%</white>"
   board:
     title: "<dark_gray>Leaderboard</dark_gray> <dark_gray>|</dark_gray> <white>%title%</white>"
     empty: "<gray>No data</gray>"
