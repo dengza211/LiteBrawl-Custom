@@ -43,6 +43,14 @@ public final class Settings {
     private Material kitBow = Material.BOW;
     private Material kitFood = Material.COOKED_BEEF;
     private java.util.Map<org.bukkit.enchantments.Enchantment, Integer> bowEnchants = new java.util.LinkedHashMap<>();
+    private String swordName = "";
+    private List<String> swordLore = List.of();
+    private int swordCustomModelData = 0;
+    private boolean swordGlow = false;
+    private String bowName = "";
+    private List<String> bowLore = List.of();
+    private int bowCustomModelData = 0;
+    private boolean bowGlow = false;
     private java.util.Map<org.bukkit.enchantments.Enchantment, Integer> swordEnchants = new java.util.LinkedHashMap<>();
     private int kitArrows = 4;
     private int kitFoodAmount = 64;
@@ -62,6 +70,9 @@ public final class Settings {
     private boolean allowBuild = false;
     private boolean allowLiquidFlow = false;
     private boolean lavaDamage = false;
+    private boolean compatibilityNoCheatPlus = true;
+    private long weaponRenameInitialCost = 499L;
+    private long weaponRenameChangeCost = 99L;
     private boolean mobSpawn = false;
     private boolean removeExistingMobs = true;
     private boolean confiscateBottles = true;
@@ -122,6 +133,7 @@ public final class Settings {
     private boolean rotationEnabled = true;
     private int rotationSeconds = 600;
     private int rotationAnnounceSeconds = 30;
+    private int rotationJoinLockSeconds = 15;
     private String rotationMode = "ORDER";
     private String rotationAnnounce = "<gray>%seconds% 秒后轮换地图…</gray>";
     private String rotationSwitched =
@@ -268,14 +280,19 @@ public final class Settings {
     private int botsMinPlayers = 3;
     private int botsCount = 4;
     private int botsMasterPercent = 50;
+    private int botsArcherPercent = 30;
     private boolean botsRespawn = true;
     private boolean botsSilent = true;
     private int botsRespawnSeconds = 5;
     private double botMasterDamage = 4.0D;
+    private double botArcherDamage = 3.0D;
+    private int botArcherBowPower = 1;
     private long botMasterCoins = 2L;
     private long botMasterExp = 2L;
     private long botNoviceCoins = 1L;
     private long botNoviceExp = 1L;
+    private long botArcherCoins = 2L;
+    private long botArcherExp = 2L;
 
     private String storageType = "SQLITE";
     private String mysqlHost = "127.0.0.1";
@@ -332,7 +349,15 @@ public final class Settings {
         kitBow = materialOrNull(c, "kit.bow");
         kitFood = materialOrNull(c, "kit.food");
         bowEnchants = parseEnchants(c, "kit.bow-enchants", "power");
+        bowName = c.getString("kit.bow-name", "");
+        bowLore = List.copyOf(c.getStringList("kit.bow-lore"));
+        bowCustomModelData = Math.max(0, c.getInt("kit.bow-custom-model-data", 0));
+        bowGlow = c.getBoolean("kit.bow-glow", false);
         swordEnchants = parseEnchants(c, "kit.sword-enchants", null);
+        swordName = c.getString("kit.sword-name", "");
+        swordLore = List.copyOf(c.getStringList("kit.sword-lore"));
+        swordCustomModelData = Math.max(0, c.getInt("kit.sword-custom-model-data", 0));
+        swordGlow = c.getBoolean("kit.sword-glow", false);
         kitArrows = Math.max(1, c.getInt("kit.arrows", 4));
         kitFoodAmount = Math.max(1, c.getInt("kit.food-amount", 64));
         arrowRegenSeconds = Math.max(1, c.getInt("kit.arrow-regen-seconds", 5));
@@ -364,6 +389,9 @@ public final class Settings {
         allowBuild = c.getBoolean("rules.allow-build", false);
         allowLiquidFlow = c.getBoolean("rules.allow-liquid-flow", false);
         lavaDamage = c.getBoolean("rules.lava-damage", false);
+        compatibilityNoCheatPlus = c.getBoolean("compatibility.nocheatplus", true);
+        weaponRenameInitialCost = Math.max(0L, c.getLong("weapon-rename.initial-cost", 499L));
+        weaponRenameChangeCost = Math.max(0L, c.getLong("weapon-rename.change-cost", 99L));
         mobSpawn = c.getBoolean("rules.mob-spawn", false);
         removeExistingMobs = c.getBoolean("rules.remove-existing-mobs", true);
         confiscateBottles = c.getBoolean("rules.confiscate-glass-bottles", true);
@@ -423,6 +451,8 @@ public final class Settings {
         rotationMode = c.getString("rotation.mode", "ORDER").trim().toUpperCase(Locale.ROOT);
         rotationSeconds = Math.max(60, c.getInt("rotation.seconds", 600));
         rotationAnnounceSeconds = Math.max(0, Math.min(300, c.getInt("rotation.announce-seconds", 30)));
+        int joinLock = Math.max(0, Math.min(300, c.getInt("rotation.join-lock-seconds", 15)));
+        rotationJoinLockSeconds = Math.min(joinLock, Math.max(0, rotationSeconds - 1));
         rotationAnnounce = c.getString("rotation.announce", rotationAnnounce);
         rotationSwitched = c.getString("rotation.switched", rotationSwitched);
 
@@ -534,14 +564,19 @@ public final class Settings {
         botsMinPlayers = Math.max(1, c.getInt("bots.min-players", 3));
         botsCount = Math.max(0, Math.min(32, c.getInt("bots.count", 4)));
         botsMasterPercent = Math.max(0, Math.min(100, c.getInt("bots.master-percent", 50)));
+        botsArcherPercent = Math.max(0, Math.min(100, c.getInt("bots.archer-percent", 30)));
         botsRespawn = c.getBoolean("bots.respawn", true);
         botsSilent = c.getBoolean("bots.silent", true);
         botsRespawnSeconds = Math.max(1, Math.min(120, c.getInt("bots.respawn-seconds", 5)));
         botMasterDamage = Math.max(1.0D, c.getDouble("bots.master-damage", 4.0D));
+        botArcherDamage = Math.max(1.0D, c.getDouble("bots.archer-damage", 3.0D));
+        botArcherBowPower = Math.max(0, Math.min(5, c.getInt("bots.archer-bow-power", 1)));
         botMasterCoins = c.getLong("bots.reward.master.coins", 2L);
         botMasterExp = c.getLong("bots.reward.master.exp", 2L);
         botNoviceCoins = c.getLong("bots.reward.novice.coins", 1L);
         botNoviceExp = c.getLong("bots.reward.novice.exp", 1L);
+        botArcherCoins = c.getLong("bots.reward.archer.coins", 2L);
+        botArcherExp = c.getLong("bots.reward.archer.exp", 2L);
 
         storageType = c.getString("storage.type", "SQLITE").trim().toUpperCase(Locale.ROOT);
         storageSaveInterval = Math.max(30, c.getInt("storage.save-interval-seconds", 300));
@@ -810,8 +845,40 @@ public final class Settings {
         return bowEnchants;
     }
 
+    public String bowName() {
+        return bowName;
+    }
+
+    public List<String> bowLore() {
+        return bowLore;
+    }
+
+    public int bowCustomModelData() {
+        return bowCustomModelData;
+    }
+
+    public boolean bowGlow() {
+        return bowGlow;
+    }
+
     public java.util.Map<org.bukkit.enchantments.Enchantment, Integer> swordEnchants() {
         return swordEnchants;
+    }
+
+    public String swordName() {
+        return swordName;
+    }
+
+    public List<String> swordLore() {
+        return swordLore;
+    }
+
+    public int swordCustomModelData() {
+        return swordCustomModelData;
+    }
+
+    public boolean swordGlow() {
+        return swordGlow;
     }
 
     public int kitFoodAmount() {
@@ -894,6 +961,18 @@ public final class Settings {
 
     public boolean lavaDamage() {
         return lavaDamage;
+    }
+
+    public boolean compatibilityNoCheatPlus() {
+        return compatibilityNoCheatPlus;
+    }
+
+    public long weaponRenameInitialCost() {
+        return weaponRenameInitialCost;
+    }
+
+    public long weaponRenameChangeCost() {
+        return weaponRenameChangeCost;
     }
 
     public boolean mobSpawn() {
@@ -1098,6 +1177,10 @@ public final class Settings {
 
     public int rotationAnnounceSeconds() {
         return rotationAnnounceSeconds;
+    }
+
+    public int rotationJoinLockSeconds() {
+        return rotationJoinLockSeconds;
     }
 
     public String rotationAnnounce() {
@@ -1343,6 +1426,10 @@ public final class Settings {
         return botsMasterPercent;
     }
 
+    public int botsArcherPercent() {
+        return botsArcherPercent;
+    }
+
     public boolean botsRespawn() {
         return botsRespawn;
     }
@@ -1359,6 +1446,14 @@ public final class Settings {
         return botMasterDamage;
     }
 
+    public double botArcherDamage() {
+        return botArcherDamage;
+    }
+
+    public int botArcherBowPower() {
+        return botArcherBowPower;
+    }
+
     public long botMasterCoins() {
         return botMasterCoins;
     }
@@ -1373,6 +1468,14 @@ public final class Settings {
 
     public long botNoviceExp() {
         return botNoviceExp;
+    }
+
+    public long botArcherCoins() {
+        return botArcherCoins;
+    }
+
+    public long botArcherExp() {
+        return botArcherExp;
     }
 
     public String storageType() {

@@ -177,6 +177,10 @@ error:
 # ---------------- 一局的流程 ----------------
 game:
   no-map: "<red>当前还没有激活的地图，请管理员使用</red> <white>/maps create <目录> <显示名></white>"
+  already-playing: "<yellow>你已经在战场中，不能重复开局。</yellow>"
+  profile-not-ready: "<red>玩家数据尚未成功加载，暂时不能进入战场，请稍后重试。</red>"
+  next-map-queued: "<yellow>即将换图，已为你预约下一张地图。</yellow> <gray>切换后会自动进入战场。</gray>"
+  next-map-queued-already: "<gray>你已经在下一张地图的预约队列中。</gray>"
   no-spawn: "<red>地图出生点还没设置，请管理员使用</red> <white>/map setspawn</white>"
   no-spawn-points: "<red>地图还没扫描出生方块，请管理员使用</red> <white>/map scan</white>"
   bad-spawn: "<red>出生点无效，世界可能还没加载。</red>"
@@ -515,6 +519,8 @@ team:
 
 # ---------------- 商店 ----------------
 shop:
+  weapon-rename:
+    hint: "<gold>武器改名</gold> <dark_gray>·</dark_gray> <gray>使用</gray> <white>/lbc weaponname sword|bow <名称></white><newline><gray>首次 </gray><gold>%initial%</gold><gray> 硬币，之后每次 </gray><gold>%change%</gold><gray> 硬币；支持 </gray><white>&a &b &c &l</white>"
   combat-blocked: "<red>战斗中不能打开商店，回大厅再买。</red>"
   delivery-failed: "<red>商店购买的道具暂时无法发放</red> <gray>· 数据保存失败，已保留，请稍后再进一次战场。</gray>"
   error:

@@ -85,6 +85,7 @@ public final class PersonalGui implements Listener {
         inventory.setItem(19, slotItem(player, "bow", "gui.personal.item.bow", Material.BOW));
         inventory.setItem(20, slotItem(player, "arrows", "gui.personal.item.arrows", Material.ARROW));
         inventory.setItem(21, slotItem(player, "food", "gui.personal.item.food", Material.COOKED_BEEF));
+        inventory.setItem(22, weaponNameItem(player));
         inventory.setItem(23, botsItem(player));
         inventory.setItem(25, simple(player, Material.BOOK, "gui.personal.item.board",
                 "gui.personal.board-lore.left",
@@ -156,6 +157,26 @@ public final class PersonalGui implements Listener {
                     Msg.mini(plugin.messages().text(viewer,
                             on ? "gui.personal.bots.lore.on" : "gui.personal.bots.lore.off")),
                     Msg.mini(plugin.messages().text(viewer, "gui.personal.bots.hint"))
+            ));
+            stack.setItemMeta(meta);
+        }
+        return stack;
+    }
+
+    private ItemStack weaponNameItem(Player player) {
+        String sword = plugin.profiles().get(player).setting("weapon-name-sword", "");
+        String bow = plugin.profiles().get(player).setting("weapon-name-bow", "");
+        ItemStack stack = new ItemStack(Material.NAME_TAG);
+        ItemMeta meta = stack.getItemMeta();
+        if (meta != null) {
+            meta.displayName(Msg.mini("<gold>自定义武器名称</gold>"));
+            meta.lore(List.of(
+                    net.kyori.adventure.text.Component.text(
+                            "剑：" + (sword.isBlank() ? "未设置" : sword)),
+                    net.kyori.adventure.text.Component.text(
+                            "弓：" + (bow.isBlank() ? "未设置" : bow)),
+                    Msg.mini("<gray>首次 499，之后每次 99</gray>"),
+                    Msg.mini("<yellow>点击查看命令</yellow>")
             ));
             stack.setItemMeta(meta);
         }
@@ -246,6 +267,14 @@ public final class PersonalGui implements Listener {
             plugin.messages().send(player, on
                     ? "gui.personal.msg.bots-on" : "gui.personal.msg.bots-off");
             open(player);
+            return;
+        }
+
+        if (slot == 22) {
+            player.closeInventory();
+            Msg.info(player, plugin.settings().prefix(),
+                    "<gray>使用</gray> <white>/lbc weaponname sword|bow <名称></white>"
+                            + " <dark_gray>·</dark_gray> <gray>支持 &a &b &c &l</gray>");
             return;
         }
 

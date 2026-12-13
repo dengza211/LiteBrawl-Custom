@@ -46,6 +46,7 @@ public final class RootCommand implements TabExecutor {
             case "vote" -> vote(sender, args);
             case "link" -> link(sender);
             case "cosmetic" -> cosmetic(sender, args);
+            case "weaponname" -> weaponName(sender, args);
             default -> {
             }
         }
@@ -90,6 +91,10 @@ public final class RootCommand implements TabExecutor {
         // 管理类子命令改在这里逐个校验，否则非管理员能用 /lb reload
         if (sub.equals("lang")) {
             lang(sender, args);
+            return;
+        }
+        if (sub.equals("weaponname")) {
+            weaponName(sender, java.util.Arrays.copyOfRange(args, 1, args.length));
             return;
         }
         // 热更新单独一档权限：litebrawl.hotfix（与 litebrawl.admin 并列）
@@ -541,6 +546,30 @@ public final class RootCommand implements TabExecutor {
         }
         boolean on = plugin.sidebar().toggle(player);
         msg(sender, on ? "<green>记分板已开启。</green>" : "<gray>记分板已关闭。</gray>");
+    }
+
+    private void weaponName(CommandSender sender, String[] args) {
+        Player player = asPlayer(sender);
+        if (player == null) {
+            return;
+        }
+        if (args.length < 3) {
+            msg(sender, "<gray>/weaponname <sword|bow> <名称></gray>"
+                    + "<newline><gray>支持 </gray><white>&a &b &c &l</white><gray> 等颜色格式</gray>");
+            return;
+        }
+        var weapon = com.litebrawl.game.WeaponNameService.Weapon.byId(args[0]);
+        if (weapon == null) {
+            msg(sender, "<red>武器只能是 sword / bow。</red>");
+            return;
+        }
+        String name = String.join(" ", Arrays.copyOfRange(args, 1, args.length));
+        String error = plugin.weaponNames().rename(player, weapon, name);
+        if (error != null) {
+            msg(sender, "<red>%error%</red>", "error", error);
+            return;
+        }
+        player.updateInventory();
     }
 
     private void shop(CommandSender sender) {
@@ -1552,10 +1581,13 @@ public final class RootCommand implements TabExecutor {
         }
         if (name.equals("litebrawl")) {
             if (args.length == 1) {
-                return filter(List.of("reload", "coins", "exp", "help"), args[0]);
+                return filter(List.of("reload", "coins", "exp", "weaponname", "help"), args[0]);
             }
             if (args.length == 2 && (args[0].equalsIgnoreCase("coins") || args[0].equalsIgnoreCase("exp"))) {
                 return filter(List.of("give", "take", "set"), args[1]);
+            }
+            if (args.length == 2 && args[0].equalsIgnoreCase("weaponname")) {
+                return filter(List.of("sword", "bow"), args[1]);
             }
         }
         if (name.equals("leaderboard")) {
@@ -1565,6 +1597,9 @@ public final class RootCommand implements TabExecutor {
             if (args.length == 2) {
                 return filter(List.of("all", "day", "week", "month", "year"), args[1]);
             }
+        }
+        if (name.equals("weaponname") && args.length == 1) {
+            return filter(List.of("sword", "bow"), args[0]);
         }
         return List.of();
     }

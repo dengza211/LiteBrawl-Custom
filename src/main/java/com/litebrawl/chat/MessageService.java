@@ -1,6 +1,7 @@
 package com.litebrawl.chat;
 
 import com.litebrawl.LiteBrawlPlugin;
+import com.litebrawl.config.ConfigMerger;
 import com.litebrawl.util.Msg;
 import org.bukkit.Bukkit;
 import org.bukkit.Material;
@@ -12,9 +13,6 @@ import org.bukkit.entity.Player;
 import java.io.File;
 import java.io.IOException;
 import java.io.InputStream;
-import java.io.InputStreamReader;
-import java.io.Reader;
-import java.nio.charset.StandardCharsets;
 import java.util.ArrayList;
 import java.util.Collection;
 import java.util.LinkedHashMap;
@@ -60,16 +58,13 @@ public final class MessageService {
         }
         behavior = YamlConfiguration.loadConfiguration(file);
         try (InputStream in = plugin.getResource("messages.yml")) {
-            if (in == null) {
-                return;
-            }
-            try (Reader reader = new InputStreamReader(in, StandardCharsets.UTF_8)) {
-                YamlConfiguration defaults = YamlConfiguration.loadConfiguration(reader);
-                behavior.setDefaults(defaults);
-                behavior.options().copyDefaults(true);
+            ConfigMerger.Result result = ConfigMerger.mergeMissing(file, in, behavior);
+            if (result.added() > 0) {
+                plugin.getLogger().info("messages.yml 已自动合并 " + result.added()
+                        + " 个新增配置项，原文件备份为 " + result.backup().getFileName());
             }
         } catch (IOException ex) {
-            plugin.getLogger().warning("读取 messages.yml 默认值失败: " + ex.getMessage());
+            plugin.getLogger().warning("自动合并 messages.yml 失败: " + ex.getMessage());
         }
     }
 

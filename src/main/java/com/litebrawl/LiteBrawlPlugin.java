@@ -15,6 +15,8 @@ import com.litebrawl.combat.CombatService;
 import com.litebrawl.combat.AntiFarmService;
 import com.litebrawl.combat.CombatTagService;
 import com.litebrawl.command.RootCommand;
+import com.litebrawl.compat.NoCheatPlusCompat;
+import com.litebrawl.config.ConfigMerger;
 import com.litebrawl.data.ProfileService;
 import com.litebrawl.data.SqlStorage;
 import com.litebrawl.data.Storage;
@@ -29,6 +31,7 @@ import com.litebrawl.game.LobbyService;
 import com.litebrawl.game.MobCleanupService;
 import com.litebrawl.game.ProtectionService;
 import com.litebrawl.game.QuiverService;
+import com.litebrawl.game.WeaponNameService;
 import com.litebrawl.game.SettlementService;
 import com.litebrawl.game.SpectateService;
 import com.litebrawl.hotfix.HotfixLoader;
@@ -54,6 +57,8 @@ import com.litebrawl.team.TeamService;
 import com.litebrawl.ui.TabService;
 import org.bukkit.command.PluginCommand;
 
+import java.io.IOException;
+import java.io.InputStream;
 import java.util.Map;
 
 /**
@@ -73,6 +78,7 @@ public final class LiteBrawlPlugin extends CoreBase {
     private ProfileService profiles;
     private MapService maps;
     private KitService kits;
+    private WeaponNameService weaponNames;
     private QuiverService quivers;
     private CombatService combat;
     private GameService game;
@@ -110,6 +116,7 @@ public final class LiteBrawlPlugin extends CoreBase {
     private BackupService backups;
     private BoardPanelGui boardPanel;
     private ScoreboardService sidebar;
+    private boolean placeholderStarted;
     /** 一局闭环：连杀阶梯 / 自动再进场 / 战斗结算 / 观战。 */
     private KillstreakService killstreak;
     private AutoRespawnService autoRespawn;
@@ -125,6 +132,8 @@ public final class LiteBrawlPlugin extends CoreBase {
         boolean firstInstall = !new java.io.File(getDataFolder(), "config.yml").exists();
         this.firstRun = firstInstall;
         saveDefaultConfig();
+        migrateHotfixSafety();
+        mergeDefaultConfig();
         this.settings = new Settings(this);
 
         this.storage = new SqlStorage(this, settings);
@@ -140,6 +149,7 @@ public final class LiteBrawlPlugin extends CoreBase {
         this.profiles = new ProfileService(this);
         this.maps = new MapService(this);
         this.kits = new KitService(this);
+        this.weaponNames = new WeaponNameService(this);
         this.quivers = new QuiverService(this);
         this.combat = new CombatService(this);
         // 一局闭环的四个服务先于 GameService 建好：GameService 的死亡/重生回调会用到它们
@@ -216,6 +226,7 @@ public final class LiteBrawlPlugin extends CoreBase {
         this.hotfixes = new HotfixLoader(this, hotfixPolicy);
         hotfixes.autoLoad();
         applyWorldRules();
+        startPlaceholderApi();
 
         getLogger().info("LiteBrawl 已启用 · 存储=" + storage.describe());
         getLogger().info("更新方式：改代码改 bin/ 下的 .java 后重启（冷重启）；"
@@ -370,6 +381,8 @@ public final class LiteBrawlPlugin extends CoreBase {
 
     @Override
     public void onDisable() {
+        NoCheatPlusCompat.clearAll();
+        stopPlaceholderApi();
         // 延迟任务与观战状态先清：插件卸载后调度器就没了，留下的定时任务会变成「幽灵传送」
         if (autoRespawn != null) {
             autoRespawn.cancelAll();
@@ -475,6 +488,7 @@ public final class LiteBrawlPlugin extends CoreBase {
      */
     public int reload() {
         reloadConfig();
+        mergeDefaultConfig();
         // 必须在 reloadRuntime() 之前：运行时组件重建时读的是内存配置，覆盖得已经就位
         int replayed = hotfixes == null ? 0 : hotfixes.reapplyAfterConfigReload();
         reloadRuntime();
@@ -559,6 +573,7 @@ public final class LiteBrawlPlugin extends CoreBase {
         for (org.bukkit.entity.Player player : getServer().getOnlinePlayers()) {
             game.prepareLobby(player);
         }
+        game.startQueued();
     }
 
     /**
@@ -628,6 +643,66 @@ public final class LiteBrawlPlugin extends CoreBase {
         return rootCommand;
     }
 
+    private void startPlaceholderApi() {
+        if (getServer().getPluginManager().getPlugin("PlaceholderAPI") == null) {
+            return;
+        }
+        try {
+            Class.forName("com.litebrawl.integration.PlaceholderHook")
+                    .getMethod("start", LiteBrawlPlugin.class)
+                    .invoke(null, this);
+            placeholderStarted = true;
+            getLogger().info("PlaceholderAPI 占位符已注册: %litebrawl_<key>%");
+        } catch (Throwable ex) {
+            getLogger().warning("PlaceholderAPI 接入失败: " + ex.getMessage());
+        }
+    }
+
+    /**
+     * 旧版模板默认 auto-load=true。升级到安全版本时自动关闭一次，
+     * 用户确认后仍可手动改回 true。
+     */
+    private void migrateHotfixSafety() {
+        if (getConfig().getBoolean("hotfix.security-reviewed", false)) {
+            return;
+        }
+        if (getConfig().getBoolean("hotfix.auto-load", false)) {
+            getConfig().set("hotfix.auto-load", false);
+            getLogger().warning("检测到旧版热更新自动加载配置，出于安全考虑已自动关闭；"
+                    + "确认文件可信后可手动改回 hotfix.auto-load: true");
+        }
+        getConfig().set("hotfix.security-reviewed", true);
+        saveConfig();
+    }
+
+    /** 版本升级时把发行包中新增的配置键补进现有文件，不覆盖用户值。 */
+    private void mergeDefaultConfig() {
+        java.io.File file = new java.io.File(getDataFolder(), "config.yml");
+        try (InputStream defaults = getResource("config.yml")) {
+            ConfigMerger.Result result = ConfigMerger.mergeMissing(file, defaults, getConfig());
+            if (result.added() > 0) {
+                getLogger().info("config.yml 已自动合并 " + result.added()
+                        + " 个新增配置项，原文件备份为 " + result.backup().getFileName());
+            }
+        } catch (IOException ex) {
+            getLogger().warning("自动合并 config.yml 失败: " + ex.getMessage());
+        }
+    }
+
+    private void stopPlaceholderApi() {
+        if (!placeholderStarted) {
+            return;
+        }
+        try {
+            Class.forName("com.litebrawl.integration.PlaceholderHook")
+                    .getMethod("stop")
+                    .invoke(null);
+        } catch (Throwable ex) {
+            getLogger().warning("注销 PlaceholderAPI 扩展失败: " + ex.getMessage());
+        }
+        placeholderStarted = false;
+    }
+
     public Settings settings() {
         return settings;
     }
@@ -656,6 +731,10 @@ public final class LiteBrawlPlugin extends CoreBase {
 
     public KitService kits() {
         return kits;
+    }
+
+    public WeaponNameService weaponNames() {
+        return weaponNames;
     }
 
     public QuiverService quivers() {

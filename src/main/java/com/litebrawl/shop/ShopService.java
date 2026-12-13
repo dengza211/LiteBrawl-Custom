@@ -102,6 +102,8 @@ public final class ShopService {
                     continue;
                 }
                 special = ShopItem.Special.COSMETIC;
+            } else if (specialName != null && specialName.equalsIgnoreCase("weapon_rename")) {
+                special = ShopItem.Special.WEAPON_RENAME;
             }
 
             ShopItem item = new ShopItem(key, slot, material,
@@ -381,6 +383,14 @@ public final class ShopService {
                 player.playSound(player.getLocation(), Sound.ENTITY_VILLAGER_NO, 0.6F, 1.0F);
                 return false;
             }
+        }
+
+        if (item.special() == ShopItem.Special.WEAPON_RENAME) {
+            plugin.messages().send(player, "shop.weapon-rename.hint",
+                    "initial", String.valueOf(plugin.settings().weaponRenameInitialCost()),
+                    "change", String.valueOf(plugin.settings().weaponRenameChangeCost()));
+            player.closeInventory();
+            return false;
         }
 
         // 待发放队列有硬上限（N2）：必须在扣款前拦住，否则扣了钱入库失败等于吞币。
