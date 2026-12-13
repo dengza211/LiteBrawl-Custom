@@ -521,6 +521,7 @@ team:
 shop:
   weapon-rename:
     hint: "<gold>Weapon rename</gold> <dark_gray>·</dark_gray> <gray>Use</gray> <white>/lbc weaponname sword|bow <name></white><newline><gray>First use </gray><gold>%initial%</gold><gray> coins, then </gray><gold>%change%</gold><gray> coins; supports </gray><white>&a &b &c &l</white>"
+    disabled: "<red>Weapon renaming is disabled by the server owner.</red>"
   combat-blocked: "<red>You cannot open the shop while in combat, come back to the lobby.</red>"
   delivery-failed: "<red>Your purchased items could not be delivered</red> <gray>· The save failed, they are kept, try joining a battle again.</gray>"
   error:

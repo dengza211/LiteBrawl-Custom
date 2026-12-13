@@ -17,6 +17,7 @@ import com.litebrawl.combat.CombatTagService;
 import com.litebrawl.command.RootCommand;
 import com.litebrawl.compat.NoCheatPlusCompat;
 import com.litebrawl.config.ConfigMerger;
+import com.litebrawl.config.FeatureService;
 import com.litebrawl.data.ProfileService;
 import com.litebrawl.data.SqlStorage;
 import com.litebrawl.data.Storage;
@@ -73,6 +74,7 @@ public final class LiteBrawlPlugin extends CoreBase {
 
     private RootCommand rootCommand;
     private Settings settings;
+    private FeatureService features;
     private Storage storage;
 
     private ProfileService profiles;
@@ -135,6 +137,7 @@ public final class LiteBrawlPlugin extends CoreBase {
         migrateHotfixSafety();
         mergeDefaultConfig();
         this.settings = new Settings(this);
+        this.features = new FeatureService(this);
 
         this.storage = new SqlStorage(this, settings);
         try {
@@ -538,6 +541,7 @@ public final class LiteBrawlPlugin extends CoreBase {
     /** 只重建运行时组件，不重读磁盘（网页保存后 / reload 走这条）。 */
     public void reloadRuntime() {
         settings.reload();
+        features.load();
         // 语言先加载：后面的组件重建时会立刻开始发消息，文本要已经就位
         languages.load();
         messages.load();
@@ -565,7 +569,13 @@ public final class LiteBrawlPlugin extends CoreBase {
      * 玩家会留在旧世界，看起来就像"切图没生效"。这条统一由这里处理。</p>
      */
     public void afterMapSwitch() {
+        afterMapSwitch(null, maps.activeId());
+    }
+
+    public void afterMapSwitch(String previousMapId, String currentMapId) {
         applyWorldRules();
+        // 先杀掉所有旧 NPC，再按源地图相对出生点的位置在新地图重建
+        npcs.onMapSwitch(previousMapId, currentMapId);
         // 切图会把人全部送回大厅：所有按玩家维度的一局状态在这里一并作废
         autoRespawn.cancelAll();
         spectate.cancelAll();
@@ -705,6 +715,10 @@ public final class LiteBrawlPlugin extends CoreBase {
 
     public Settings settings() {
         return settings;
+    }
+
+    public FeatureService features() {
+        return features;
     }
 
     public Storage storage() {

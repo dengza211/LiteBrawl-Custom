@@ -75,6 +75,9 @@ public final class QuiverService {
      * 死一次就吞掉且不退款会让玩家以为遇到 bug（见 D1）。</p>
      */
     public void resetBonus(UUID uuid) {
+        if (plugin.features().permanentQuiver()) {
+            return;
+        }
         Player player = Bukkit.getPlayer(uuid);
         if (player == null) {
             return;

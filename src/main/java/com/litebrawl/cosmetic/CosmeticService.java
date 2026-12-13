@@ -24,66 +24,75 @@ import java.util.Map;
 public final class CosmeticService {
 
     private final LiteBrawlPlugin plugin;
-    private final Map<String, Cosmetic> byId = new LinkedHashMap<>();
+    private final Map<String, Cosmetic> byId =
+            java.util.Collections.synchronizedMap(new LinkedHashMap<>());
 
     public CosmeticService(LiteBrawlPlugin plugin) {
         this.plugin = plugin;
     }
 
     public void load() {
-        byId.clear();
-        ConfigurationSection root = plugin.getConfig().getConfigurationSection("cosmetics.items");
-        if (root == null) {
-            return;
-        }
-        for (String id : root.getKeys(false)) {
-            ConfigurationSection section = root.getConfigurationSection(id);
-            if (section == null) {
-                continue;
+        synchronized (byId) {
+            byId.clear();
+            ConfigurationSection root = plugin.getConfig().getConfigurationSection("cosmetics.items");
+            if (root == null) {
+                return;
             }
-            CosmeticType type = CosmeticType.byName(section.getString("type"));
-            if (type == null) {
-                plugin.getLogger().warning("cosmetics.items." + id + " 的 type 无效: "
-                        + section.getString("type"));
-                continue;
-            }
-            Particle particle = null;
-            String rawParticle = section.getString("particle");
-            if (rawParticle != null && !rawParticle.isBlank()) {
-                try {
-                    particle = Particle.valueOf(rawParticle.trim().toUpperCase(Locale.ROOT));
-                    if (particle.getDataType() != Void.class) {
-                        plugin.getLogger().warning("cosmetics.items." + id
-                                + " 的粒子需要额外数据，不能用于简单特效，已忽略: " + rawParticle);
-                        particle = null;
+            for (String id : root.getKeys(false)) {
+                ConfigurationSection section = root.getConfigurationSection(id);
+                if (section == null) {
+                    continue;
+                }
+                CosmeticType type = CosmeticType.byName(section.getString("type"));
+                if (type == null) {
+                    plugin.getLogger().warning("cosmetics.items." + id + " 的 type 无效: "
+                            + section.getString("type"));
+                    continue;
+                }
+                Particle particle = null;
+                String rawParticle = section.getString("particle");
+                if (rawParticle != null && !rawParticle.isBlank()) {
+                    try {
+                        particle = Particle.valueOf(rawParticle.trim().toUpperCase(Locale.ROOT));
+                        if (particle.getDataType() != Void.class) {
+                            plugin.getLogger().warning("cosmetics.items." + id
+                                    + " 的粒子需要额外数据，不能用于简单特效，已忽略: " + rawParticle);
+                            particle = null;
+                        }
+                    } catch (IllegalArgumentException ex) {
+                        plugin.getLogger().warning("cosmetics.items." + id + " 的粒子无效: " + rawParticle);
                     }
-                } catch (IllegalArgumentException ex) {
-                    plugin.getLogger().warning("cosmetics.items." + id + " 的粒子无效: " + rawParticle);
                 }
-            }
-            String payload = type == CosmeticType.KILL_EFFECT
-                    ? section.getString("prefix", "")
-                    : section.getString("message", section.getString("prefix", ""));
-            NamedTextColor color = null;
-            String rawColor = section.getString("color");
-            if (rawColor != null && !rawColor.isBlank()) {
-                color = NamedTextColor.NAMES.value(rawColor.trim().toLowerCase(Locale.ROOT));
-                if (color == null) {
-                    plugin.getLogger().warning("cosmetics.items." + id + " 的 color 无效: " + rawColor);
+                String payload = type == CosmeticType.KILL_EFFECT
+                        ? section.getString("prefix", "")
+                        : section.getString("message", section.getString("prefix", ""));
+                Sound sound = null;
+                String rawSound = section.getString("sound");
+                if (rawSound != null && !rawSound.isBlank()) {
+                    try {
+                        sound = Sound.valueOf(rawSound.trim().toUpperCase(Locale.ROOT));
+                    } catch (IllegalArgumentException ex) {
+                        plugin.getLogger().warning("cosmetics.items." + id
+                                + " 的 sound 无效: " + rawSound);
+                    }
                 }
+                NamedTextColor color = null;
+                String rawColor = section.getString("color");
+                if (rawColor != null && !rawColor.isBlank()) {
+                    color = NamedTextColor.NAMES.value(rawColor.trim().toLowerCase(Locale.ROOT));
+                    if (color == null) {
+                        plugin.getLogger().warning("cosmetics.items." + id + " 的 color 无效: " + rawColor);
+                    }
+                }
+                byId.put(id.toLowerCase(Locale.ROOT), new Cosmetic(id, type,
+                        section.getString("name", id),
+                        section.getLong("price", 0L),
+                        payload,
+                        particle,
+                        section.getInt("count", 30),
+                        sound,
+                        color));
             }
-            if (section.isSet("price")) {
-                // 老模板里每个外观都带 price，但代码从没用过它：真实售价在 shop.items.<商品>.price
-                plugin.getLogger().warning("cosmetics.items." + id + ".price 不生效"
-                        + "（外观售价以 shop.items 里对应商品的 price 为准），可以删掉这一行");
-            }
-            byId.put(id.toLowerCase(Locale.ROOT), new Cosmetic(id, type,
-                    section.getString("name", id),
-                    section.getLong("price", 0L),
-                    payload,
-                    particle,
-                    section.getInt("count", 30),
-                    color));
         }
         plugin.getLogger().info("已加载 " + byId.size() + " 个外观");
     }
@@ -93,7 +102,9 @@ public final class CosmeticService {
     }
 
     public List<Cosmetic> all() {
-        return new ArrayList<>(byId.values());
+        synchronized (byId) {
+            return new ArrayList<>(byId.values());
+        }
     }
 
     // ---------------- 查询玩家已装备 ----------------
@@ -127,13 +138,45 @@ public final class CosmeticService {
 
     /** 击杀特效：在死者位置放粒子 + 音效。 */
     public void playKillEffect(Player killer, Location where) {
-        Cosmetic cosmetic = equipped(killer, CosmeticType.KILL_EFFECT);
-        if (cosmetic == null || cosmetic.particle() == null || where.getWorld() == null) {
+        playEffect(killer, CosmeticType.KILL_EFFECT, where, Sound.ENTITY_PLAYER_LEVELUP,
+                0.8D, 0.4D, 0.6D, 0.4D, 0.02D);
+    }
+
+    public void playHitEffect(Player attacker, Location where) {
+        playEffect(attacker, CosmeticType.HIT_EFFECT, where, null,
+                0.8D, 0.25D, 0.25D, 0.25D, 0.01D);
+    }
+
+    public void playDeathEffect(Player victim, Location where) {
+        playEffect(victim, CosmeticType.DEATH_EFFECT, where, null,
+                0.8D, 0.5D, 0.6D, 0.5D, 0.03D);
+    }
+
+    public void playSpawnEffect(Player player, Location where) {
+        playEffect(player, CosmeticType.SPAWN_EFFECT, where, null,
+                1.0D, 0.6D, 0.8D, 0.6D, 0.05D);
+    }
+
+    public void playProjectileTrail(Player shooter, Location where) {
+        playEffect(shooter, CosmeticType.PROJECTILE_TRAIL, where, null,
+                0.0D, 0.04D, 0.04D, 0.04D, 0.0D);
+    }
+
+    private void playEffect(Player player, CosmeticType type, Location where,
+                            Sound defaultSound, double yOffset,
+                            double x, double y, double z, double speed) {
+        Cosmetic cosmetic = equipped(player, type);
+        if (cosmetic == null || where == null || where.getWorld() == null) {
             return;
         }
-        where.getWorld().spawnParticle(cosmetic.particle(), where.clone().add(0, 1, 0),
-                cosmetic.count(), 0.4D, 0.6D, 0.4D, 0.02D);
-        where.getWorld().playSound(where, Sound.ENTITY_PLAYER_LEVELUP, 0.5F, 1.6F);
+        if (cosmetic.particle() != null) {
+            where.getWorld().spawnParticle(cosmetic.particle(), where.clone().add(0, yOffset, 0),
+                    cosmetic.count(), x, y, z, speed);
+        }
+        Sound sound = cosmetic.sound() == null ? defaultSound : cosmetic.sound();
+        if (sound != null && type != CosmeticType.PROJECTILE_TRAIL) {
+            where.getWorld().playSound(where, sound, 0.6F, 1.2F);
+        }
     }
 
     // ---------------- 购买与装备 ----------------
@@ -150,7 +193,7 @@ public final class CosmeticService {
         plugin.profiles().saveAsync(profile);
     }
 
-    /** @return null 表示成功，否则是**已按玩家语言渲染好的**失败原因（不带前缀） */
+    /** @return null 表示成功 */
     public String equip(Player player, String cosmeticId) {
         Cosmetic cosmetic = get(cosmeticId);
         if (cosmetic == null) {

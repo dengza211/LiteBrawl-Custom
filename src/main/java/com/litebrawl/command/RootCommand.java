@@ -307,13 +307,14 @@ public final class RootCommand implements TabExecutor {
                     msg(sender, "<yellow>出生点扫描正在进行中，请等扫描结束再切图。</yellow>");
                     return;
                 }
+                String previousMapId = plugin.maps().activeId();
                 String error = plugin.maps().setActiveChecked(args[1]);
                 if (error != null) {
                     msg(sender, "<red>%error%</red>", "error", error);
                     return;
                 }
                 // 切图后把所有人送回新地图大厅，否则玩家会留在旧世界
-                plugin.afterMapSwitch();
+                plugin.afterMapSwitch(previousMapId, plugin.maps().activeId());
                 msg(sender, "<green>已切换到地图 <white>%id%</white></green>", "id", args[1]);
                 var switched = plugin.maps().active().orElse(null);
                 if (switched != null && !switched.hasSpawn()) {

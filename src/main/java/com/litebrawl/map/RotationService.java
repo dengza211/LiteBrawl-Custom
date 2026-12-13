@@ -125,6 +125,7 @@ public final class RotationService {
             }
         }
 
+        String previousId = plugin.maps().activeId();
         plugin.maps().setActive(next.id());
         plugin.votes().reset();
         plugin.messages().broadcast("rotation.switched",
@@ -132,7 +133,7 @@ public final class RotationService {
                 "world", next.worldName());
 
         // 应用世界规则 + 把所有人送回新地图大厅（与 /maps select 走同一条收尾逻辑）
-        plugin.afterMapSwitch();
+        plugin.afterMapSwitch(previousId, next.id());
     }
 
     private int indexOf(List<LiteMap> maps, String id) {

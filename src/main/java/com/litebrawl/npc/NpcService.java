@@ -1,6 +1,7 @@
 package com.litebrawl.npc;
 
 import com.litebrawl.LiteBrawlPlugin;
+import com.litebrawl.map.LiteMap;
 import com.litebrawl.util.Msg;
 import net.kyori.adventure.text.Component;
 import org.bukkit.Bukkit;
@@ -281,6 +282,83 @@ public final class NpcService implements Listener {
         despawn(best.id);
         spawn(best);
         return true;
+    }
+
+    /**
+     * 切图时先清除所有已加载世界中的旧实体，再把全部 NPC 按源地图出生点的
+     * 相对位置迁移到新地图并重建。Custom 版 NPC 是全局布局，因此不按地图拆分。
+     */
+    public void onMapSwitch(String previousMapId, String currentMapId) {
+        int removed = despawnEverywhere();
+        LiteMap source = plugin.maps().byId(previousMapId).orElse(null);
+        LiteMap target = plugin.maps().byId(currentMapId)
+                .orElseGet(() -> plugin.maps().active().orElse(null));
+        int moved = 0;
+        if (target != null && (source == null || !source.id().equalsIgnoreCase(target.id()))) {
+            double[] anchor = source != null && source.spawn() != null
+                    ? new double[]{source.spawnX(), source.spawnY(), source.spawnZ()}
+                    : averageLocation();
+            for (Npc npc : npcs.values()) {
+                Location next = relocated(npc.location, target, anchor);
+                if (next != null) {
+                    npc.location = next;
+                    moved++;
+                }
+            }
+            if (moved > 0) {
+                save();
+            }
+        }
+        spawnAll();
+        plugin.getLogger().info("地图切换：清除 " + removed + " 个 NPC 实体，在新地图重建 "
+                + moved + " 个");
+    }
+
+    private double[] averageLocation() {
+        double x = 0;
+        double y = 0;
+        double z = 0;
+        int count = 0;
+        for (Npc npc : npcs.values()) {
+            if (npc.location != null) {
+                x += npc.location.getX();
+                y += npc.location.getY();
+                z += npc.location.getZ();
+                count++;
+            }
+        }
+        return count == 0 ? null : new double[]{x / count, y / count, z / count};
+    }
+
+    private int despawnEverywhere() {
+        int removed = 0;
+        for (World world : Bukkit.getWorlds()) {
+            for (ArmorStand stand : world.getEntitiesByClass(ArmorStand.class)) {
+                if (stand.getScoreboardTags().stream().anyMatch(tag -> tag.startsWith(TAG_PREFIX))) {
+                    stand.remove();
+                    removed++;
+                }
+            }
+        }
+        return removed;
+    }
+
+    private Location relocated(Location old, LiteMap target, double[] anchor) {
+        Location spawn = target.spawn();
+        World world = target.world();
+        if (old == null || anchor == null || spawn == null || world == null) {
+            return null;
+        }
+        double dx = clamp(old.getX() - anchor[0], -64.0D, 64.0D);
+        double dy = clamp(old.getY() - anchor[1], -8.0D, 16.0D);
+        double dz = clamp(old.getZ() - anchor[2], -64.0D, 64.0D);
+        return new Location(world,
+                spawn.getX() + dx, spawn.getY() + dy, spawn.getZ() + dz,
+                old.getYaw(), old.getPitch());
+    }
+
+    private static double clamp(double value, double min, double max) {
+        return Math.max(min, Math.min(max, value));
     }
 
     private Npc nearest(Location location, double radius) {

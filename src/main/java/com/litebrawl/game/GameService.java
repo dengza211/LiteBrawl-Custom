@@ -133,9 +133,9 @@ public final class GameService {
         plugin.kits().giveKit(player);
         applyAttackSpeed(player, true);
         NoCheatPlusCompat.setCombat(player, plugin.settings().compatibilityNoCheatPlus());
-        NoCheatPlusCompat.setCombat(player, plugin.settings().compatibilityNoCheatPlus());
         givePendingPurchases(player);
         player.teleportAsync(target);
+        plugin.cosmetics().playSpawnEffect(player, target);
         plugin.protection().protect(player);
 
         Msg.info(player, plugin.settings().prefix(), plugin.messages().text(player, "game.entered"));
@@ -199,6 +199,7 @@ public final class GameService {
 
     /** 死亡结算的主体（{@link #handleDeath} 负责收尾时摘掉「在战场」标记）。 */
     private void handleDeathBody(PlayerDeathEvent event, Player victim, Player killer) {
+        plugin.cosmetics().playDeathEffect(victim, victim.getLocation());
         String distance = "-";
         if (killer != null && victim.getWorld().equals(killer.getWorld())) {
             distance = String.valueOf(Math.round(killer.getLocation().distance(victim.getLocation())));
@@ -239,7 +240,7 @@ public final class GameService {
 
         List<UUID> assists = plugin.combat().consumeAssists(victim, killer);
         plugin.quivers().clear(victim.getUniqueId());
-        // 箭袋扩容不再随死亡清空：那是花硬币买的解锁，清了又不退款等于反复收费（D1）。
+        plugin.quivers().resetBonus(victim.getUniqueId());
 
         // 赏金只在真的有击杀者时才「被领走」；没人杀（掉岩浆/摔死/被假人打死）时
         // 只清连杀、保留赏金，否则 claim 先把赏金摘掉却没人领取，玩家的悬赏凭空蒸发（D9）。
