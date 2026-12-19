@@ -70,6 +70,7 @@ public final class RootCommand implements TabExecutor {
      * 服主可以把 litebrawl.admin 给运营，但不给 litebrawl.hotfix。</p>
      */
     public static final String PERMISSION_HOTFIX = "litebrawl.hotfix";
+    public static final String PERMISSION_EXTENSION = "litebrawl.extension";
 
     /**
      * 某个管理类子命令需要哪个权限节点。
@@ -78,7 +79,13 @@ public final class RootCommand implements TabExecutor {
      */
     public static String requiredPermission(String sub) {
         String key = sub == null ? "" : sub.trim().toLowerCase(Locale.ROOT);
-        return "hotfix".equals(key) ? PERMISSION_HOTFIX : PERMISSION_ADMIN;
+        if ("hotfix".equals(key)) {
+            return PERMISSION_HOTFIX;
+        }
+        if ("extension".equals(key)) {
+            return PERMISSION_EXTENSION;
+        }
+        return PERMISSION_ADMIN;
     }
 
     private void admin(CommandSender sender, String[] args) {
@@ -117,6 +124,7 @@ public final class RootCommand implements TabExecutor {
             case "coins" -> economy(sender, args, true);
             case "exp" -> economy(sender, args, false);
             case "hotfix" -> hotfix(sender, args);
+            case "extension" -> extension(sender, args);
             case "npc" -> npc(sender, args);
             case "boost" -> boost(sender, args);
             case "status" -> status(sender);
@@ -1230,6 +1238,89 @@ public final class RootCommand implements TabExecutor {
                         java.time.Instant.ofEpochMilli(epochMillis), java.time.ZoneId.systemDefault()));
     }
 
+    private void extension(CommandSender sender, String[] args) {
+        if (!plugin.features().extensionsEnabled()) {
+            msg(sender, plugin.messages().text(sender, "cmd.extension.disabled"));
+            return;
+        }
+        if (args.length < 2) {
+            msg(sender, plugin.messages().text(sender, "cmd.extension.usage",
+                    "folder", plugin.extensions().folder().getAbsolutePath()));
+            return;
+        }
+        switch (args[1].toLowerCase(Locale.ROOT)) {
+            case "list" -> {
+                var lines = plugin.extensions().describe();
+                if (lines.isEmpty()) {
+                    msg(sender, plugin.messages().text(sender, "cmd.extension.list-empty"));
+                    return;
+                }
+                StringBuilder builder = new StringBuilder(
+                        plugin.messages().text(sender, "cmd.extension.list-header"));
+                for (String line : lines) {
+                    builder.append("<newline><white>").append(line).append("</white>");
+                }
+                msg(sender, builder.toString());
+            }
+            case "load" -> {
+                if (args.length < 3) {
+                    msg(sender, plugin.messages().text(sender, "cmd.extension.usage",
+                            "folder", plugin.extensions().folder().getAbsolutePath()));
+                    return;
+                }
+                String error = plugin.extensions().load(args[2]);
+                msg(sender, error == null
+                                ? plugin.messages().text(sender, "cmd.extension.load-ok",
+                                "file", args[2])
+                                : plugin.messages().text(sender, "cmd.extension.load-failed",
+                                "error", error));
+            }
+            case "unload" -> {
+                if (args.length < 3) {
+                    msg(sender, plugin.messages().text(sender, "cmd.extension.usage",
+                            "folder", plugin.extensions().folder().getAbsolutePath()));
+                    return;
+                }
+                String error = plugin.extensions().unload(args[2]);
+                msg(sender, error == null
+                                ? plugin.messages().text(sender, "cmd.extension.unload-ok", "id", args[2])
+                                : plugin.messages().text(sender, "cmd.extension.unload-failed", "error", error));
+            }
+            case "reload" -> {
+                if (args.length < 3) {
+                    msg(sender, plugin.messages().text(sender, "cmd.extension.usage",
+                            "folder", plugin.extensions().folder().getAbsolutePath()));
+                    return;
+                }
+                String error = plugin.extensions().reload(args[2]);
+                msg(sender, error == null
+                                ? plugin.messages().text(sender, "cmd.extension.reload-ok", "id", args[2])
+                                : plugin.messages().text(sender, "cmd.extension.reload-failed", "error", error));
+            }
+            case "info" -> {
+                if (args.length < 3) {
+                    msg(sender, plugin.messages().text(sender, "cmd.extension.usage",
+                            "folder", plugin.extensions().folder().getAbsolutePath()));
+                    return;
+                }
+                var lines = plugin.extensions().info(args[2]);
+                if (lines.isEmpty()) {
+                    msg(sender, plugin.messages().text(sender, "cmd.extension.info-missing",
+                            "id", args[2]));
+                    return;
+                }
+                StringBuilder builder = new StringBuilder(
+                        plugin.messages().text(sender, "cmd.extension.info-header"));
+                for (String line : lines) {
+                    builder.append("<newline>").append(line);
+                }
+                msg(sender, builder.toString());
+            }
+            default -> msg(sender, plugin.messages().text(sender, "cmd.extension.usage",
+                    "folder", plugin.extensions().folder().getAbsolutePath()));
+        }
+    }
+
     private void boost(CommandSender sender, String[] args) {
         if (args.length < 2) {
             msg(sender, "<gray>/lb boost start <coins|exp|both> <秒> [倍率] [玩家,...]</gray>"
@@ -1582,7 +1673,20 @@ public final class RootCommand implements TabExecutor {
         }
         if (name.equals("litebrawl")) {
             if (args.length == 1) {
-                return filter(List.of("reload", "coins", "exp", "weaponname", "help"), args[0]);
+                return filter(List.of("reload", "coins", "exp", "weaponname", "extension", "help"), args[0]);
+            }
+            if (args.length == 2 && args[0].equalsIgnoreCase("extension")) {
+                return filter(List.of("list", "load", "unload", "reload", "info"), args[1]);
+            }
+            if (args.length == 3 && args[0].equalsIgnoreCase("extension")
+                    && args[1].equalsIgnoreCase("load")) {
+                return filter(plugin.extensions().jarNames(), args[2]);
+            }
+            if (args.length == 3 && args[0].equalsIgnoreCase("extension")
+                    && (args[1].equalsIgnoreCase("unload")
+                    || args[1].equalsIgnoreCase("reload")
+                    || args[1].equalsIgnoreCase("info"))) {
+                return filter(plugin.extensions().ids(), args[2]);
             }
             if (args.length == 2 && (args[0].equalsIgnoreCase("coins") || args[0].equalsIgnoreCase("exp"))) {
                 return filter(List.of("give", "take", "set"), args[1]);

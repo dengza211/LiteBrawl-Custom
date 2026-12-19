@@ -357,13 +357,13 @@ public final class HotfixActionRunner {
     }
 
     private void sound(String raw) {
-        try {
-            Sound sound = Sound.valueOf(raw.trim().toUpperCase(Locale.ROOT));
+        Sound sound = com.litebrawl.util.SoundResolver.resolve(raw);
+        if (sound == null) {
+            warn("无效的音效名: " + raw);
+        } else {
             for (var player : Bukkit.getOnlinePlayers()) {
                 player.playSound(player.getLocation(), sound, 1.0F, 1.0F);
             }
-        } catch (IllegalArgumentException ex) {
-            warn("无效的音效名: " + raw);
         }
     }
 

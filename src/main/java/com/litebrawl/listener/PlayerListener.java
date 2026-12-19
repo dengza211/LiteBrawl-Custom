@@ -44,6 +44,10 @@ public final class PlayerListener implements Listener {
     @EventHandler
     public void onQuit(PlayerQuitEvent event) {
         Player player = event.getPlayer();
+        if (plugin.game().isPlaying(player)) {
+            plugin.getLogger().info("玩家 " + player.getName() + " 在战场断开连接: reason="
+                    + event.getReason() + ", world=" + player.getWorld().getName());
+        }
         // game.quit 里现在一并清延迟传送、观战、连杀阶梯与本局统计（D6 的清单在这条路径上）
         plugin.game().quit(player);
         plugin.teams().quit(player);
@@ -110,7 +114,7 @@ public final class PlayerListener implements Listener {
         }
         if (plugin.kits().isCosmeticButton(item)) {
             event.setCancelled(true);
-            plugin.cosmeticGui().open(event.getPlayer());
+            plugin.cosmeticShop().open(event.getPlayer());
             return;
         }
         if (plugin.kits().isSettingsButton(item)) {

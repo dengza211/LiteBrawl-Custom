@@ -62,9 +62,17 @@ public final class AutoRespawnService {
         UUID id = player.getUniqueId();
         cancel(id);
         long token = pending.schedule(id);
-        long ticks = Math.max(1L, plugin.settings().respawnAutoDelaySeconds() * 20L);
+        long ticks = respawnDelayTicks(
+                plugin.settings().respawnAutoDelaySeconds(),
+                plugin.settings().immediateRespawn());
         tasks.put(id, Bukkit.getScheduler().runTaskLater(plugin, () -> fire(player, token), ticks));
         return true;
+    }
+
+    /** 立即重生与回大厅整理各占一 tick，自动再进场必须排在其后。 */
+    static long respawnDelayTicks(int delaySeconds, boolean immediateRespawn) {
+        long ticks = Math.max(1L, Math.max(0, delaySeconds) * 20L);
+        return immediateRespawn ? Math.max(3L, ticks) : ticks;
     }
 
     private void fire(Player player, long token) {

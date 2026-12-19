@@ -45,6 +45,19 @@ cmd:
     reloaded: "<green>配置已重载。</green> <gray>(存储类型变更需要重启服务器)</gray>"
     # 有热更新在跑时追加一句：重读配置后补丁的覆盖已经重放过一遍（H1）
     reloaded-hotfix: "<gray>已按加载顺序重放 <white>%patches%</white> 个热更新的 <white>%count%</white> 项配置覆盖，仍是生效状态。</gray>"
+  extension:
+    disabled: "<red>扩展系统已关闭（features.yml 的 extensions-enabled）。</red>"
+    usage: "<gray>/lbc extension <list|load|unload|reload|info></gray><newline><dark_gray>JAR 目录：<white>%folder%</white></dark_gray>"
+    list-header: "<gray>—— 已加载扩展 ——</gray>"
+    list-empty: "<gray>当前没有已加载扩展。</gray>"
+    load-ok: "<green>扩展已加载：<white>%file%</white></green>"
+    load-failed: "<red>扩展加载失败：%error%</red>"
+    unload-ok: "<green>已卸载扩展 %id%</green>"
+    unload-failed: "<red>%error%</red>"
+    reload-ok: "<green>已重新加载扩展 %id%</green>"
+    reload-failed: "<red>%error%</red>"
+    info-header: "<gray>—— 扩展详情 ——</gray>"
+    info-missing: "<red>找不到已加载扩展: %id%</red>"
   hotfix:
     usage: "<gray>/lbc hotfix <list|info|check|load|reload|reloadall|unload|export|policy|keys></gray>"
     folder: "<gray>补丁目录：<white>%folder%</white></gray>"
@@ -372,6 +385,8 @@ gui:
       invite: "<gray>点击邀请加入队伍</gray>"
   shop:
     title: "<dark_gray>杂货铺"
+  cosmetic-shop:
+    title: "<dark_gray>特效商店"
   settings:
     title: "<dark_gray>设置"
     item:

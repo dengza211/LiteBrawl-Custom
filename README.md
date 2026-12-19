@@ -228,6 +228,14 @@ custom-bin:
 
 改完这三个键也要重启才生效（它们在核心启动之前就被读取）。
 
+## 本地扩展
+
+扩展 JAR 放入 `plugins/LiteBrawl-Custom/extensions/`，启动时自动加载。
+扩展清单 `litebrawl-extension.yml` 与标准版一致；`ExtensionContext` 同样提供独立配置、
+事件监听、Paper 顶层命令和调度器。管理命令为
+`/lbc extension list|load|unload|reload|info`，使用独立权限 `litebrawl.extension`。
+完整示例见 `tools/extension-example/`。扩展代码权限等同 Bukkit 插件，只安装可信 JAR。
+
 ## 更新：改代码走 bin/，改数值走热更新
 
 > **Custom 版的更新分两条路，各管各的：**
@@ -241,6 +249,8 @@ custom-bin:
 >   **代码补丁（L2，带 `.class` 的包）在 Custom 版被强制禁用**，改配置也开不了。
 > - `/lbc reload` 只重读 `config.yml` / `messages.yml`，**不会**重新加载已经加载的类，也不重新编译 `bin/`；
 > - `/lbc bin sync` 只同步文件，不编译；`/lbc hotfix` 是热更新的管理入口（需要 `litebrawl.hotfix` 权限）。
+> - 每次 GitHub Release 都会附带 `LiteBrawl-Custom-vX.Y.Z.hotfix`；配置
+>   `HOTFIX_PRIVATE_KEY` GitHub Secret 后发布流程会自动完成 Ed25519 签名。
 
 ### 为什么代码补丁（L2）在 Custom 版被禁用
 

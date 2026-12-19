@@ -18,6 +18,7 @@ jobs:
     runs-on: ubuntu-latest
     env:
       RELEASE_TAG: ${{ inputs.tag || github.ref_name }}
+      HOTFIX_PRIVATE_KEY: ${{ secrets.HOTFIX_PRIVATE_KEY }}
     steps:
       - name: 检出代码
         uses: actions/checkout@v4
@@ -40,8 +41,15 @@ jobs:
       - name: 打包热更新示例
         run: |
           set -e
-          cd tools/hotfix-src
-          zip -q -r "$GITHUB_WORKSPACE/target/LiteBrawl-Custom-$RELEASE_TAG.hotfix" hotfix.yml
+          (cd tools/hotfix-src && zip -q -r "$GITHUB_WORKSPACE/target/LiteBrawl-Custom-$RELEASE_TAG.hotfix" hotfix.yml README.txt)
+          if [ -n "$HOTFIX_PRIVATE_KEY" ]; then
+            printf '%s' "$HOTFIX_PRIVATE_KEY" | base64 -d > "$RUNNER_TEMP/hotfix.key"
+            java --class-path target/classes tools/hotfix-sign/HotfixSigner.java sign \
+              "target/LiteBrawl-Custom-$RELEASE_TAG.hotfix" "$RUNNER_TEMP/hotfix.key"
+            rm -f "$RUNNER_TEMP/hotfix.key"
+          else
+            echo "::warning::HOTFIX_PRIVATE_KEY 未配置，Custom 热更新包未签名，strict/balanced 模式会拒绝加载"
+          fi
           ls -l "$GITHUB_WORKSPACE/target"
 
       - name: 打包测试服务器包
@@ -74,6 +82,7 @@ jobs:
       - name: 提取当前版本的更新说明
         run: |
           VERSION="${RELEASE_TAG#v}"
+          VERSION="${VERSION%-custom}"
           # CHANGELOG 里每节以 "## <版本>" 开头；只截取当前版本那一节，
           # 否则 Release 页面会把所有历史版本一起搬上去。
           awk -v ver="$VERSION" '

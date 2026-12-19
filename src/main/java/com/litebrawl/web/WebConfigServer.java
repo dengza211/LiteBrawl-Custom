@@ -111,7 +111,8 @@ public final class WebConfigServer {
 
     /** 允许网页编辑的配置文件白名单。 */
     private static final List<String> EDITABLE_FILES = List.of(
-            "config.yml", "features.yml", "messages.yml", "maps.yml", "boards.yml",
+            "config.yml", "features.yml", "shop.yml", "cosmetics-shop.yml",
+            "cosmetics.yml", "messages.yml", "maps.yml", "boards.yml",
             "boost.yml", "npcs.yml", "快速上手.txt");
 
     /** 玩家绑定用的临时码：code -> uuid */
@@ -204,7 +205,8 @@ public final class WebConfigServer {
                 .filter(plugin.game()::isPlaying).count());
         sb.append(",\"bots\":").append(plugin.bots().count());
         sb.append(",\"shopItems\":").append(plugin.shop().items().size());
-        sb.append(",\"cosmeticItems\":").append(plugin.cosmetics().all().size());
+        sb.append(",\"cosmeticItems\":").append(plugin.cosmeticShop().itemCount());
+        sb.append(",\"extensions\":").append(plugin.extensions().count());
         sb.append(",\"tps\":").append(String.format(Locale.ROOT, "%.1f", Bukkit.getTPS()[0]));
         sb.append(",\"activeMap\":").append(q(plugin.maps().activeId() == null ? "" : plugin.maps().activeId()));
 
@@ -297,59 +299,41 @@ public final class WebConfigServer {
             return;
         }
         String json = callSync(() -> {
-            var config = plugin.getConfig();
             StringBuilder sb = new StringBuilder("{");
             boolean first = true;
-            for (String key : config.getKeys(true)) {
-                if (config.isConfigurationSection(key)) {
-                    continue;
-                }
-                Object value = config.get(key);
-                if (value == null || value instanceof ConfigurationSection) {
-                    continue;
-                }
-                if (!first) {
-                    sb.append(',');
-                }
-                first = false;
-                sb.append(q(key)).append(':');
-                if (isSecretKey(key)) {
-                    // 密码 / token 只回显掩码，避免截图、录屏、共享屏幕时泄露
-                    sb.append(q(SECRET_MASK));
-                } else if (value instanceof Number || value instanceof Boolean) {
-                    sb.append(value);
-                } else if (value instanceof List<?> list) {
-                    sb.append('[');
-                    for (int i = 0; i < list.size(); i++) {
-                        if (i > 0) {
-                            sb.append(',');
-                        }
-                        sb.append(q(String.valueOf(list.get(i))));
+            var configs = List.of(plugin.getConfig(), plugin.features().config(),
+                    plugin.shop().config(), plugin.cosmeticShop().config(),
+                    plugin.cosmetics().config());
+            for (var config : configs) {
+                for (String key : config.getKeys(true)) {
+                    if (config.isConfigurationSection(key)) {
+                        continue;
                     }
-                    sb.append(']');
-                } else {
-                    sb.append(q(String.valueOf(value)));
-                }
-            }
-            for (String key : plugin.features().config().getKeys(true)) {
-                if (plugin.features().config().isConfigurationSection(key)) {
-                    continue;
-                }
-                Object value = plugin.features().config().get(key);
-                if (value == null || value instanceof ConfigurationSection) {
-                    continue;
-                }
-                if (!first) {
-                    sb.append(',');
-                }
-                first = false;
-                sb.append(q(key)).append(':');
-                if (isSecretKey(key)) {
-                    sb.append(q(SECRET_MASK));
-                } else if (value instanceof Number || value instanceof Boolean) {
-                    sb.append(value);
-                } else {
-                    sb.append(q(String.valueOf(value)));
+                    Object value = config.get(key);
+                    if (value == null || value instanceof ConfigurationSection) {
+                        continue;
+                    }
+                    if (!first) {
+                        sb.append(',');
+                    }
+                    first = false;
+                    sb.append(q(key)).append(':');
+                    if (isSecretKey(key)) {
+                        sb.append(q(SECRET_MASK));
+                    } else if (value instanceof Number || value instanceof Boolean) {
+                        sb.append(value);
+                    } else if (value instanceof List<?> list) {
+                        sb.append('[');
+                        for (int i = 0; i < list.size(); i++) {
+                            if (i > 0) {
+                                sb.append(',');
+                            }
+                            sb.append(q(String.valueOf(list.get(i))));
+                        }
+                        sb.append(']');
+                    } else {
+                        sb.append(q(String.valueOf(value)));
+                    }
                 }
             }
             return sb.append('}').toString();
@@ -483,8 +467,11 @@ public final class WebConfigServer {
                     skipped++;
                     continue;
                 }
-                boolean featurePath = path.startsWith("features.");
-                var target = featurePath ? plugin.features().config() : plugin.getConfig();
+                var target = path.startsWith("features.") ? plugin.features().config()
+                        : path.startsWith("shop.") ? plugin.shop().config()
+                        : path.startsWith("cosmetics-shop.") ? plugin.cosmeticShop().config()
+                        : path.startsWith("cosmetics.") ? plugin.cosmetics().config()
+                        : plugin.getConfig();
                 Object current = target.get(path);
                 try {
                     if (current instanceof Boolean) {
@@ -513,6 +500,9 @@ public final class WebConfigServer {
             }
             plugin.saveConfig();
             plugin.features().save();
+            plugin.shop().save();
+            plugin.cosmeticShop().save();
+            plugin.cosmetics().save();
             plugin.reload();
             return applied + " 项已保存"
                     + (skipped > 0 ? "（" + skipped + " 项敏感字段保持不变）" : "");
@@ -860,6 +850,10 @@ public final class WebConfigServer {
             case "backups" -> {
                 List<String> backups = plugin.backups().list();
                 yield backups.isEmpty() ? "还没有备份" : String.join(" | ", backups);
+            }
+            case "extensions" -> {
+                List<String> extensions = plugin.extensions().describe();
+                yield extensions.isEmpty() ? "还没有已加载扩展" : String.join(" | ", extensions);
             }
             case "map_next" -> {
                 plugin.rotation().rotate();

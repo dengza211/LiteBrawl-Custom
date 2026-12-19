@@ -30,6 +30,9 @@ public final class QuiverService {
 
     private BukkitTask task;
 
+    private record InventoryScan(int arrows, boolean canAccept) {
+    }
+
     public QuiverService(LiteBrawlPlugin plugin) {
         this.plugin = plugin;
     }
@@ -116,12 +119,17 @@ public final class QuiverService {
                 continue;
             }
             int max = maxFor(player);
-            int have = count(player);
+            InventoryScan scan = scan(player);
+            int have = scan.arrows();
             if (have >= max) {
                 iterator.remove();
                 continue;
             }
-            player.getInventory().addItem(new ItemStack(Material.ARROW, 1));
+            if (!scan.canAccept()
+                    || !player.getInventory().addItem(new ItemStack(Material.ARROW, 1)).isEmpty()) {
+                entry.setValue(now + plugin.settings().arrowRegenMillis());
+                continue;
+            }
             if (have + 1 >= max) {
                 iterator.remove();
             } else {
@@ -131,16 +139,26 @@ public final class QuiverService {
     }
 
     public int count(Player player) {
+        return scan(player).arrows();
+    }
+
+    private InventoryScan scan(Player player) {
         int total = 0;
+        boolean canAccept = false;
         for (ItemStack stack : player.getInventory().getStorageContents()) {
             if (stack != null && stack.getType() == Material.ARROW) {
                 total += stack.getAmount();
+                if (stack.getAmount() < stack.getMaxStackSize()) {
+                    canAccept = true;
+                }
+            } else if (stack == null || stack.getType() == Material.AIR) {
+                canAccept = true;
             }
         }
         ItemStack offhand = player.getInventory().getItemInOffHand();
         if (offhand != null && offhand.getType() == Material.ARROW) {
             total += offhand.getAmount();
         }
-        return total;
+        return new InventoryScan(total, canAccept);
     }
 }

@@ -46,6 +46,19 @@ cmd:
     reloaded: "<green>Configuration reloaded.</green> <gray>(changing the storage type needs a server restart)</gray>"
     # Also shown when hotfix patches are loaded: their overrides were replayed (H1)
     reloaded-hotfix: "<gray>Replayed <white>%count%</white> config overrides from <white>%patches%</white> patch(es) in load order; they are still active.</gray>"
+  extension:
+    disabled: "<red>Extension system is disabled (features.yml extensions-enabled).</red>"
+    usage: "<gray>/lbc extension <list|load|unload|reload|info></gray><newline><dark_gray>JAR folder: <white>%folder%</white></dark_gray>"
+    list-header: "<gray>—— Loaded extensions ——</gray>"
+    list-empty: "<gray>No extension is loaded.</gray>"
+    load-ok: "<green>Extension loaded: <white>%file%</white></green>"
+    load-failed: "<red>Extension load failed: %error%</red>"
+    unload-ok: "<green>Unloaded extension %id%</green>"
+    unload-failed: "<red>%error%</red>"
+    reload-ok: "<green>Reloaded extension %id%</green>"
+    reload-failed: "<red>%error%</red>"
+    info-header: "<gray>—— Extension details ——</gray>"
+    info-missing: "<red>No such loaded extension: %id%</red>"
   hotfix:
     usage: "<gray>/lbc hotfix <list|info|check|load|reload|reloadall|unload|export|policy|keys></gray>"
     folder: "<gray>Patch folder: <white>%folder%</white></gray>"
@@ -372,6 +385,8 @@ gui:
       invite: "<gray>Click to invite to your team</gray>"
   shop:
     title: "<dark_gray>General Store"
+  cosmetic-shop:
+    title: "<dark_gray>Effects Shop"
   settings:
     title: "<dark_gray>Settings"
     item:

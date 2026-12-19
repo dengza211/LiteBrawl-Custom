@@ -195,6 +195,24 @@ public final class GameService {
             // 「是不是死在战场上」（R4），中途摘掉会让大厅里的死亡也被当成战场死亡。
             playing.remove(victim.getUniqueId());
         }
+        scheduleImmediateRespawn(victim);
+    }
+
+    /**
+     * 下一 tick 由服务端触发重生，跳过死亡界面。
+     *
+     * <p>放到下一 tick 是为了等死亡事件、结算和自动再进场排程全部结束；仍然检查
+     * {@link Player#isDead()}，所以被其他插件取消的死亡不会被误重生。</p>
+     */
+    private void scheduleImmediateRespawn(Player player) {
+        if (!plugin.settings().immediateRespawn()) {
+            return;
+        }
+        Bukkit.getScheduler().runTask(plugin, () -> {
+            if (player.isOnline() && player.isDead()) {
+                player.spigot().respawn();
+            }
+        });
     }
 
     /** 死亡结算的主体（{@link #handleDeath} 负责收尾时摘掉「在战场」标记）。 */
@@ -234,9 +252,12 @@ public final class GameService {
         }
 
         Profile victimProfile = plugin.profiles().get(victim);
-        victimProfile.addDeaths(1);
-        plugin.profiles().saveAsync(victimProfile);
-        plugin.profiles().recordDeath(victimProfile);
+        // 假人属于陪练，不参与 PvP 战绩：被假人击杀不增加死亡数，避免拉低 KD。
+        if (!plugin.bots().isBotDamage(victim.getLastDamageCause())) {
+            victimProfile.addDeaths(1);
+            plugin.profiles().saveAsync(victimProfile);
+            plugin.profiles().recordDeath(victimProfile);
+        }
 
         List<UUID> assists = plugin.combat().consumeAssists(victim, killer);
         plugin.quivers().clear(victim.getUniqueId());

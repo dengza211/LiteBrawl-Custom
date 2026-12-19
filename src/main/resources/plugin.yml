@@ -79,6 +79,9 @@ permissions:
   litebrawl.hotfix:
     description: 加载 / 卸载热更新补丁（加载热更新 ≈ 给服务器装插件，比改配置更严一档）
     default: op
+  litebrawl.extension:
+    description: 管理 LiteBrawl 本地扩展 JAR
+    default: op
   litebrawl.bypass.build:
     description: 永久允许绕过方块保护（平时用 /lb build 临时代替）
     default: false
