@@ -182,7 +182,7 @@ cmd:
     off-usage: "<red>用法: /cosmetic off <KILL_MESSAGE|DEATH_MESSAGE|KILL_EFFECT|CHAT_EFFECT></red>"
     unknown-type: "<red>未知类型。</red>"
     unequipped: "<gray>已卸下 %type%</gray>"
-    usage: "<gray>/cosmetic <list|equip <id>|off <类型>></gray>"
+    usage: "<gray>/cosmetic <gui|list|equip <id>|off <类型>></gray>"
 
 error:
   no-permission: "<red>你没有权限执行这个命令。</red>"

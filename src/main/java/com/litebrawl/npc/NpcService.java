@@ -1,6 +1,7 @@
 package com.litebrawl.npc;
 
 import com.litebrawl.LiteBrawlPlugin;
+import com.litebrawl.compat.PlatformScheduler;
 import com.litebrawl.map.LiteMap;
 import com.litebrawl.util.Msg;
 import net.kyori.adventure.text.Component;
@@ -27,6 +28,8 @@ import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Locale;
 import java.util.Map;
+import java.util.Objects;
+import java.util.UUID;
 
 /**
  * 功能 NPC：站在地图里的盔甲架，头上顶着玩家皮肤，右键打开对应界面。
@@ -82,6 +85,9 @@ public final class NpcService implements Listener {
         private Location location;
         private String skin;
         private String name;
+        private Component displayComponent;
+        private String displaySource;
+        private String displayPlain;
 
         private Npc(String id, NpcType type, Location location, String skin, String name) {
             this.id = id;
@@ -95,6 +101,7 @@ public final class NpcService implements Listener {
     private final LiteBrawlPlugin plugin;
     private final File file;
     private final Map<String, Npc> npcs = new LinkedHashMap<>();
+    private final Map<String, UUID> npcEntities = new LinkedHashMap<>();
     /** 已分配过的最大序号，保证删掉 NPC 后重建不会复用旧 id（D5）。 */
     private int npcSeq;
 
@@ -106,6 +113,7 @@ public final class NpcService implements Listener {
     // ---------------- 持久化 ----------------
 
     public void load() {
+        despawnEverywhere();
         npcs.clear();
         npcSeq = 0;
         if (!file.exists()) {
@@ -207,7 +215,7 @@ public final class NpcService implements Listener {
         Npc npc = new Npc(id, type, location.clone(), skin, type.label());
         npcs.put(id, npc);
         save();
-        spawn(npc);
+        runNpcTask(npc, () -> spawn(npc));
         return id;
     }
 
@@ -228,9 +236,11 @@ public final class NpcService implements Listener {
         if (best == null) {
             return 0;
         }
-        npcs.remove(best.id);
+        Npc target = best;
+        npcs.remove(target.id);
         save();
-        despawn(best.id);
+        UUID expected = npcEntities.get(target.id);
+        runNpcTask(target, () -> despawnExpected(target.id, expected));
         return 1;
     }
 
@@ -251,10 +261,13 @@ public final class NpcService implements Listener {
         if (best == null) {
             return false;
         }
-        best.skin = skin;
+        Npc target = best;
+        target.skin = skin;
         save();
-        despawn(best.id);
-        spawn(best);
+        runNpcTask(target, () -> {
+            despawn(target.id);
+            spawn(target);
+        });
         return true;
     }
 
@@ -264,10 +277,11 @@ public final class NpcService implements Listener {
         if (best == null) {
             return false;
         }
-        despawn(best.id);
+        UUID expected = npcEntities.get(best.id);
+        runNpcTask(best, () -> despawnExpected(best.id, expected));
         best.location = location.clone();
         save();
-        spawn(best);
+        runNpcTask(best, () -> spawn(best));
         return true;
     }
 
@@ -277,10 +291,15 @@ public final class NpcService implements Listener {
         if (best == null) {
             return false;
         }
-        best.name = name;
+        Npc target = best;
+        target.name = name;
+        target.displayComponent = null;
+        target.displayPlain = null;
         save();
-        despawn(best.id);
-        spawn(best);
+        runNpcTask(target, () -> {
+            despawn(target.id);
+            spawn(target);
+        });
         return true;
     }
 
@@ -331,15 +350,28 @@ public final class NpcService implements Listener {
     }
 
     private int despawnEverywhere() {
+        if (PlatformScheduler.isFolia()) {
+            int scheduled = 0;
+            for (Npc npc : new ArrayList<>(npcs.values())) {
+                UUID expected = npcEntities.get(npc.id);
+                if (expected == null) {
+                    continue;
+                }
+                scheduled++;
+                runNpcTask(npc, () -> despawnExpected(npc.id, expected));
+            }
+            return scheduled;
+        }
         int removed = 0;
         for (World world : Bukkit.getWorlds()) {
             for (ArmorStand stand : world.getEntitiesByClass(ArmorStand.class)) {
-                if (stand.getScoreboardTags().stream().anyMatch(tag -> tag.startsWith(TAG_PREFIX))) {
+                if (npcTag(stand) != null) {
                     stand.remove();
                     removed++;
                 }
             }
         }
+        npcEntities.clear();
         return removed;
     }
 
@@ -392,8 +424,8 @@ public final class NpcService implements Listener {
 
     // ---------------- 实体 ----------------
 
-    private org.bukkit.scheduler.BukkitTask guard;
-    private org.bukkit.scheduler.BukkitTask nameGuard;
+    private PlatformScheduler.Handle guard;
+    private PlatformScheduler.Handle nameGuard;
 
     /**
      * 定时检查 NPC 是否还在。
@@ -402,15 +434,9 @@ public final class NpcService implements Listener {
      * 所以每 10 秒核对一次，缺了就原地补回来。</p>
      */
     public void start() {
-        guard = plugin.getServer().getScheduler().runTaskTimer(plugin, () -> {
-            for (Npc npc : npcs.values()) {
-                if (!exists(npc)) {
-                    spawn(npc);
-                }
-            }
-        }, 200L, 200L);
+        guard = PlatformScheduler.runTimer(plugin, 200L, 200L, this::guardAll);
         // 每 2 秒把被改坏的名字恢复回来（命名牌等外部手段的兜底）
-        nameGuard = plugin.getServer().getScheduler().runTaskTimer(plugin, this::enforceNames, 40L, 40L);
+        nameGuard = PlatformScheduler.runTimer(plugin, 40L, 40L, this::enforceNames);
     }
 
     public void stop() {
@@ -428,25 +454,28 @@ public final class NpcService implements Listener {
         if (npc.location.getWorld() == null) {
             return true;
         }
-        String tag = TAG_PREFIX + npc.id;
-        for (Entity entity : npc.location.getWorld().getNearbyEntities(npc.location, 3, 3, 3)) {
+        UUID entityId = npcEntities.get(npc.id);
+        if (entityId != null) {
+            Entity entity = Bukkit.getEntity(entityId);
             if (entity instanceof ArmorStand stand && stand.isValid()
-                    && stand.getScoreboardTags().contains(tag)) {
+                    && stand.getScoreboardTags().contains(TAG_PREFIX + npc.id)) {
                 return true;
             }
+            npcEntities.remove(npc.id, entityId);
         }
         return false;
     }
 
     public void spawnAll() {
         for (Npc npc : npcs.values()) {
-            spawn(npc);
+            runNpcTask(npc, () -> spawn(npc));
         }
     }
 
     public void removeAll() {
-        for (String id : new ArrayList<>(npcs.keySet())) {
-            despawn(id);
+        for (Npc npc : new ArrayList<>(npcs.values())) {
+            UUID expected = npcEntities.get(npc.id);
+            runNpcTask(npc, () -> despawnExpected(npc.id, expected));
         }
     }
 
@@ -463,9 +492,11 @@ public final class NpcService implements Listener {
         stand.setInvulnerable(true);
         stand.setSilent(true);
         stand.setPersistent(false);
-        stand.customName(Msg.mini("<gold>" + displayName(npc) + "</gold>"));
+        Component display = displayComponent(npc);
+        stand.customName(display);
         stand.setCustomNameVisible(true);
         stand.addScoreboardTag(TAG_PREFIX + npc.id);
+        npcEntities.put(npc.id, stand.getUniqueId());
         stand.getEquipment().setHelmet(head(npc.skin));
         stand.getEquipment().setChestplate(new ItemStack(Material.LEATHER_CHESTPLATE));
         stand.getEquipment().setItemInMainHand(new ItemStack(Material.AIR));
@@ -480,6 +511,11 @@ public final class NpcService implements Listener {
     }
 
     private void despawn(String id) {
+        UUID entityId = npcEntities.remove(id);
+        if (entityId != null) {
+            removeEntity(entityId);
+            return;
+        }
         Npc npc = npcs.get(id);
         if (npc == null || npc.location.getWorld() == null) {
             return;
@@ -492,14 +528,29 @@ public final class NpcService implements Listener {
         }
     }
 
+    private void despawnExpected(String id, UUID expected) {
+        if (expected == null || !npcEntities.remove(id, expected)) {
+            return;
+        }
+        removeEntity(expected);
+    }
+
+    private void removeEntity(UUID entityId) {
+        if (entityId == null) {
+            return;
+        }
+        Entity entity = Bukkit.getEntity(entityId);
+        if (entity != null && entity.isValid()) {
+            entity.remove();
+        }
+    }
+
     // ---------------- 点击 ----------------
 
     @EventHandler
     public void onInteract(PlayerInteractAtEntityEvent event) {
         Entity entity = event.getRightClicked();
-        String tag = entity.getScoreboardTags().stream()
-                .filter(t -> t.startsWith(TAG_PREFIX))
-                .findFirst().orElse(null);
+        String tag = npcTag(entity);
         if (tag == null) {
             return;
         }
@@ -524,9 +575,7 @@ public final class NpcService implements Listener {
     /** 兜底：某些点击路径只触发父类事件，这里同样拦命名牌。 */
     @EventHandler
     public void onInteractEntity(PlayerInteractEntityEvent event) {
-        String tag = event.getRightClicked().getScoreboardTags().stream()
-                .filter(t -> t.startsWith(TAG_PREFIX))
-                .findFirst().orElse(null);
+        String tag = npcTag(event.getRightClicked());
         if (tag == null || !holdingNameTag(event.getPlayer())) {
             return;
         }
@@ -570,23 +619,64 @@ public final class NpcService implements Listener {
      */
     private void enforceNames() {
         for (Npc npc : npcs.values()) {
-            World world = npc.location.getWorld();
-            if (world == null) {
-                continue;
-            }
-            for (Entity entity : world.getNearbyEntities(npc.location, 1.5, 1.5, 1.5)) {
-                if (!(entity instanceof ArmorStand stand)
-                        || !stand.getScoreboardTags().contains(TAG_PREFIX + npc.id)) {
-                    continue;
+            runNpcTask(npc, () -> enforceName(npc));
+        }
+    }
+
+    private void guardAll() {
+        for (Npc npc : npcs.values()) {
+            runNpcTask(npc, () -> {
+                if (!exists(npc)) {
+                    spawn(npc);
                 }
-                String expected = Msg.plain(Msg.mini("<gold>" + displayName(npc) + "</gold>"));
-                String actual = stand.getCustomName() == null ? "" : stand.getCustomName();
-                if (!expected.equals(actual)) {
-                    stand.customName(Msg.mini("<gold>" + displayName(npc) + "</gold>"));
-                    stand.setCustomNameVisible(true);
-                }
+            });
+        }
+    }
+
+    private void enforceName(Npc npc) {
+        UUID entityId = npcEntities.get(npc.id);
+        if (entityId == null) {
+            return;
+        }
+        Entity entity = Bukkit.getEntity(entityId);
+        if (!(entity instanceof ArmorStand stand) || !stand.isValid()
+                || !stand.getScoreboardTags().contains(TAG_PREFIX + npc.id)) {
+            npcEntities.remove(npc.id, entityId);
+            return;
+        }
+        Component display = displayComponent(npc);
+        String actual = stand.getCustomName() == null ? "" : stand.getCustomName();
+        if (!npc.displayPlain.equals(actual)) {
+            stand.customName(display);
+            stand.setCustomNameVisible(true);
+        }
+    }
+
+    private void runNpcTask(Npc npc, Runnable task) {
+        if (PlatformScheduler.isFolia()) {
+            PlatformScheduler.runAtLocation(plugin, npc.location, task);
+        } else {
+            task.run();
+        }
+    }
+
+    private Component displayComponent(Npc npc) {
+        String rendered = displayName(npc);
+        if (npc.displayComponent == null || !Objects.equals(rendered, npc.displaySource)) {
+            npc.displaySource = rendered;
+            npc.displayComponent = Msg.mini("<gold>" + rendered + "</gold>");
+            npc.displayPlain = Msg.plain(npc.displayComponent);
+        }
+        return npc.displayComponent;
+    }
+
+    private static String npcTag(Entity entity) {
+        for (String tag : entity.getScoreboardTags()) {
+            if (tag.startsWith(TAG_PREFIX)) {
+                return tag;
             }
         }
+        return null;
     }
 
     static Component empty() {

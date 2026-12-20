@@ -1,6 +1,7 @@
 package com.litebrawl.map;
 
 import com.litebrawl.LiteBrawlPlugin;
+import com.litebrawl.compat.PlatformScheduler;
 import com.litebrawl.util.Msg;
 import org.bukkit.Bukkit;
 import org.bukkit.entity.Player;
@@ -21,7 +22,7 @@ public final class RotationService {
     private int remainingSeconds;
     /** 上一次生效的周期；用来判断 reload 时该不该重置倒计时（D10）。 */
     private int configuredSeconds = -1;
-    private BukkitTask task;
+    private PlatformScheduler.Handle task;
 
     public RotationService(LiteBrawlPlugin plugin) {
         this.plugin = plugin;
@@ -69,7 +70,7 @@ public final class RotationService {
             remainingSeconds = configured;
         }
         configuredSeconds = configured;
-        task = Bukkit.getScheduler().runTaskTimer(plugin, this::tick, 20L, 20L);
+        task = PlatformScheduler.runTimer(plugin, 20L, 20L, this::tick);
         plugin.getLogger().info("地图轮换已启用：每 " + configured + " 秒切换一次");
     }
 

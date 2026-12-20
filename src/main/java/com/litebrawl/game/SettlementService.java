@@ -127,8 +127,8 @@ public final class SettlementService {
         }
         if ("GUI".equals(mode)) {
             // 死亡瞬间玩家还躺在死亡界面上，箱子要等重生后再开，否则会被服务端关掉
-            Bukkit.getScheduler().runTaskLater(plugin,
-                    () -> gui.open(victim, title, lines), 20L);
+            com.litebrawl.compat.PlatformScheduler.runEntityLater(plugin, victim, 20L,
+                    () -> gui.open(victim, title, lines));
         }
     }
 

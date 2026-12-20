@@ -42,8 +42,8 @@ class ProfileLoadFailureTest {
     private static void insertRow(Connection connection, UUID uuid, long coins) throws Exception {
         try (PreparedStatement ps = connection.prepareStatement(
                 "INSERT INTO " + TABLE + " (uuid,name,coins,experience,kills,deaths,assists,"
-                        + "cosmetics,settings,pending_items,quiver_bonus,updated_at)"
-                        + " VALUES (?,?,?,?,?,?,?,?,?,?,?,?)")) {
+                        + "cosmetics,settings,pending_items,quiver_bonus,private_room_unlocked,updated_at)"
+                        + " VALUES (?,?,?,?,?,?,?,?,?,?,?,?,?)")) {
             ps.setString(1, uuid.toString());
             ps.setString(2, "老玩家");
             ps.setLong(3, coins);
@@ -55,7 +55,8 @@ class ProfileLoadFailureTest {
             ps.setString(9, "sidebar=true");
             ps.setString(10, "apple|APPLE|3|-|0|0");
             ps.setInt(11, 2);
-            ps.setLong(12, System.currentTimeMillis());
+            ps.setInt(12, 1);
+            ps.setLong(13, System.currentTimeMillis());
             ps.executeUpdate();
         }
     }
@@ -81,6 +82,7 @@ class ProfileLoadFailureTest {
             assertEquals("true", found.profile().setting("sidebar", null));
             assertEquals(1, found.profile().pendingItems().size());
             assertEquals(2, found.profile().quiverBonus());
+            assertTrue(found.profile().privateRoomUnlocked());
             assertTrue(found.profile().isHydrated(), "从库里读出来的档案必须是已载入状态");
         }
     }

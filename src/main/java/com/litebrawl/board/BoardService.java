@@ -1,6 +1,7 @@
 package com.litebrawl.board;
 
 import com.litebrawl.LiteBrawlPlugin;
+import com.litebrawl.compat.PlatformScheduler;
 import com.litebrawl.data.Period;
 import com.litebrawl.data.Profile;
 import com.litebrawl.util.Msg;
@@ -53,9 +54,9 @@ public final class BoardService implements Listener {
     /** 点击冷却：同一玩家 1 秒内只响应一次（R2）。 */
     private final ClickCooldown clickCooldown = new ClickCooldown(CLICK_COOLDOWN_MS);
 
-    private BukkitTask task;
+    private PlatformScheduler.Handle task;
     /** 去抖用的保存任务：连续多次保存只落一次盘（R2）。 */
-    private BukkitTask saveTask;
+    private PlatformScheduler.Handle saveTask;
     /** 待落盘的内容（去抖期间先存在内存里）。 */
     private String pendingSaveText;
 
@@ -131,7 +132,7 @@ public final class BoardService implements Listener {
         if (saveTask != null) {
             saveTask.cancel();
         }
-        saveTask = Bukkit.getScheduler().runTaskLater(plugin, this::flushSave, SAVE_DEBOUNCE_TICKS);
+        saveTask = PlatformScheduler.runLater(plugin, SAVE_DEBOUNCE_TICKS, this::flushSave);
     }
 
     /** 把当前榜单状态拼成 YAML 文本（必须在主线程调用）。 */
@@ -157,7 +158,7 @@ public final class BoardService implements Listener {
             writeNow(text);
             return;
         }
-        Bukkit.getScheduler().runTaskAsynchronously(plugin, () -> writeNow(text));
+        PlatformScheduler.runAsync(plugin, () -> writeNow(text));
     }
 
     /** 真正写盘（原子写：先写 .tmp 再改名，断电不会留下半份文件）。 */
@@ -220,13 +221,13 @@ public final class BoardService implements Listener {
             task = null;
         }
         // 先出一次内容，不用等第一个周期
-        Bukkit.getScheduler().runTask(plugin, this::refreshAll);
+        PlatformScheduler.run(plugin, this::refreshAll);
         long ticks = plugin.settings().boardUpdateSeconds() * 20L;
         // 定时器本身在主线程跑，但它只负责「抓快照 → 丢后台查库 → 回主线程贴文本」：
         // 真正查库的是后台线程，主线程只碰实体（N7 / D2）。
         // 原来这个定时器是 runTaskTimerAsynchronously，它在异步线程遍历 panels
         // （LinkedHashMap），与主线程的 place/remove/load 撞上就是 CME。
-        task = Bukkit.getScheduler().runTaskTimer(plugin, this::refreshAll, ticks, ticks);
+        task = PlatformScheduler.runTimer(plugin, ticks, ticks, this::refreshAll);
     }
 
     public void shutdown() {
@@ -321,17 +322,22 @@ public final class BoardService implements Listener {
         if (types.isEmpty()) {
             return;
         }
-        Bukkit.getScheduler().runTaskAsynchronously(plugin, () -> {
+        PlatformScheduler.runAsync(plugin, () -> {
             Map<String, Component> texts = new LinkedHashMap<>();
             for (Map.Entry<String, BoardType> entry : types.entrySet()) {
                 texts.put(entry.getKey(), buildText(entry.getValue()));
             }
-            Bukkit.getScheduler().runTask(plugin, () -> {
+            PlatformScheduler.run(plugin, () -> {
                 if (!plugin.isEnabled()) {
                     return;
                 }
                 for (Map.Entry<String, Component> entry : texts.entrySet()) {
-                    apply(entry.getKey(), entry.getValue());
+                    Panel panel = panels.get(entry.getKey());
+                    if (panel == null) {
+                        continue;
+                    }
+                    PlatformScheduler.runAtLocation(plugin, panel.location,
+                            () -> apply(entry.getKey(), entry.getValue()));
                 }
             });
         });

@@ -1,6 +1,7 @@
 package com.litebrawl.hotfix;
 
 import com.litebrawl.LiteBrawlPlugin;
+import com.litebrawl.compat.PlatformScheduler;
 import org.bukkit.Bukkit;
 import org.bukkit.configuration.ConfigurationSection;
 import org.bukkit.configuration.file.FileConfiguration;
@@ -1354,12 +1355,12 @@ public final class HotfixLoader {
         if (plugin == null) {
             return;
         }
-        Bukkit.getScheduler().runTaskLater(plugin, () -> {
+        PlatformScheduler.runLater(plugin, seconds * 20L, () -> {
             if (loaded.containsKey(id)) {
                 host.log("热更新 " + id + " 到时自动关闭");
                 unload(id);
             }
-        }, seconds * 20L);
+        });
     }
 
     // ---------------- 规则语义 ----------------

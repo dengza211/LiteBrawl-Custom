@@ -1,6 +1,7 @@
 package com.litebrawl.backup;
 
 import com.litebrawl.LiteBrawlPlugin;
+import com.litebrawl.compat.PlatformScheduler;
 import com.litebrawl.data.Storage;
 import org.bukkit.scheduler.BukkitTask;
 
@@ -43,7 +44,7 @@ public final class BackupService {
 
     private final LiteBrawlPlugin plugin;
     private File dir;
-    private BukkitTask task;
+    private PlatformScheduler.Handle task;
 
     public BackupService(LiteBrawlPlugin plugin) {
         this.plugin = plugin;
@@ -60,8 +61,7 @@ public final class BackupService {
         }
         long ticks = hours * 60L * 60L * 20L;
         // 备份是纯 IO，放异步；第一次延后一个周期再跑，避免和启动抢资源
-        task = plugin.getServer().getScheduler()
-                .runTaskTimerAsynchronously(plugin, () -> create("定时"), ticks, ticks);
+        task = PlatformScheduler.runAsyncTimer(plugin, ticks, ticks, () -> create("定时"));
         plugin.getLogger().info("自动备份已启用：每 " + hours + " 小时一次，保留最近 "
                 + plugin.settings().backupKeep() + " 份");
     }

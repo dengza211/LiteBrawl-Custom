@@ -2,7 +2,6 @@ package com.litebrawl.game;
 
 import com.litebrawl.LiteBrawlPlugin;
 import org.bukkit.entity.Player;
-import org.bukkit.scheduler.BukkitTask;
 
 import java.util.UUID;
 
@@ -27,7 +26,7 @@ public final class BountyService {
 
     private final LiteBrawlPlugin plugin;
     private final BountyLedger ledger = new BountyLedger();
-    private BukkitTask purgeTask;
+    private com.litebrawl.compat.PlatformScheduler.Handle purgeTask;
 
     public BountyService(LiteBrawlPlugin plugin) {
         this.plugin = plugin;
@@ -36,8 +35,8 @@ public final class BountyService {
     /** 启动内存治理定时任务（5 分钟一次）。 */
     public void start() {
         stop();
-        purgeTask = plugin.getServer().getScheduler()
-                .runTaskTimer(plugin, this::purgeIdle, PURGE_INTERVAL_TICKS, PURGE_INTERVAL_TICKS);
+        purgeTask = com.litebrawl.compat.PlatformScheduler.runTimer(plugin,
+                PURGE_INTERVAL_TICKS, PURGE_INTERVAL_TICKS, this::purgeIdle);
     }
 
     public void stop() {

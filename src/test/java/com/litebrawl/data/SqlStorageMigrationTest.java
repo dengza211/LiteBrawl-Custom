@@ -80,7 +80,7 @@ class SqlStorageMigrationTest {
 
             try (Statement st = connection.createStatement();
                  ResultSet rs = st.executeQuery("SELECT name,coins,experience,cosmetics,settings,"
-                         + "pending_items,quiver_bonus,delivered_batch FROM " + TABLE
+                         + "pending_items,quiver_bonus,delivered_batch,private_room_unlocked FROM " + TABLE
                          + " WHERE uuid = '" + uuid + "'")) {
                 assertTrue(rs.next(), "老数据行必须还在");
                 assertEquals("老玩家", rs.getString("name"));
@@ -91,12 +91,13 @@ class SqlStorageMigrationTest {
                 assertEquals("", rs.getString("pending_items"), "新列默认应为空");
                 assertEquals(0, rs.getInt("quiver_bonus"), "新列默认应为 0");
                 assertEquals(0, rs.getLong("delivered_batch"), "发放批次号默认应为 0（还没发过）");
+                assertEquals(0, rs.getInt("private_room_unlocked"), "私人房间默认未购买");
             }
         }
     }
 
     @Test
-    @DisplayName("迁移后用生产写入语句更新：13 个参数对得上，新列能写进去")
+    @DisplayName("迁移后用生产写入语句更新：14 个参数对得上，新列能写进去")
     void productionInsertSqlWritesNewColumns() throws Exception {
         UUID uuid = UUID.randomUUID();
         try (Connection connection = DriverManager.getConnection("jdbc:sqlite::memory:")) {
@@ -118,18 +119,21 @@ class SqlStorageMigrationTest {
                 ps.setString(i++, "tab=false");
                 ps.setString(i++, "apple|APPLE|3|-|0|0");
                 ps.setInt(i++, 2);
-                ps.setLong(i, 7L);
+                ps.setLong(i++, 7L);
+                ps.setInt(i, 1);
                 assertEquals(1, ps.executeUpdate());
             }
 
             try (Statement st = connection.createStatement();
-                 ResultSet rs = st.executeQuery("SELECT coins,pending_items,quiver_bonus,delivered_batch FROM "
+                 ResultSet rs = st.executeQuery("SELECT coins,pending_items,quiver_bonus,delivered_batch,"
+                         + "private_room_unlocked FROM "
                          + TABLE + " WHERE uuid = '" + uuid + "'")) {
                 assertTrue(rs.next());
                 assertEquals(900, rs.getLong("coins"));
                 assertEquals("apple|APPLE|3|-|0|0", rs.getString("pending_items"));
                 assertEquals(2, rs.getInt("quiver_bonus"));
                 assertEquals(7L, rs.getLong("delivered_batch"), "发放批次号必须能写进去");
+                assertEquals(1, rs.getInt("private_room_unlocked"), "永久解锁状态必须能写进去");
             }
 
             // 再写一次（同一个 uuid）走的是 UPSERT 分支，不能插出第二行
@@ -147,7 +151,8 @@ class SqlStorageMigrationTest {
                 ps.setString(i++, "");
                 ps.setString(i++, "");
                 ps.setInt(i++, 0);
-                ps.setLong(i, 9L);
+                ps.setLong(i++, 9L);
+                ps.setInt(i, 0);
                 assertEquals(1, ps.executeUpdate());
             }
             try (Statement st = connection.createStatement();
@@ -156,25 +161,27 @@ class SqlStorageMigrationTest {
                 assertEquals(1, rs.getInt("n"), "同一个 uuid 只能有一行");
             }
             try (Statement st = connection.createStatement();
-                 ResultSet rs = st.executeQuery("SELECT coins,pending_items,quiver_bonus,delivered_batch FROM "
+                 ResultSet rs = st.executeQuery("SELECT coins,pending_items,quiver_bonus,delivered_batch,"
+                         + "private_room_unlocked FROM "
                          + TABLE + " WHERE uuid = '" + uuid + "'")) {
                 assertTrue(rs.next());
                 assertEquals(800, rs.getLong("coins"), "UPSERT 必须覆盖成新值");
                 assertEquals("", rs.getString("pending_items"), "发完货后队列要能被清空");
                 assertEquals(0, rs.getInt("quiver_bonus"));
                 assertEquals(9L, rs.getLong("delivered_batch"), "UPSERT 必须覆盖成新批次号");
+                assertEquals(0, rs.getInt("private_room_unlocked"), "UPSERT 必须覆盖解锁状态");
             }
         }
     }
 
     @Test
-    @DisplayName("列清单与写入占位符一一对应（13 列 = 13 个 ?）")
+    @DisplayName("列清单与写入占位符一一对应（14 列 = 14 个 ?）")
     void columnCountMatchesPlaceholders() {
         String sql = SqlStorage.insertSql(TABLE, false);
         int start = sql.indexOf("VALUES (") + "VALUES (".length();
         // 从占位符列表起点往后找闭合括号，别被后面的 ON CONFLICT(uuid) 干扰
         String values = sql.substring(start, sql.indexOf(')', start));
-        assertEquals(13, values.split("\\?", -1).length - 1,
+        assertEquals(14, values.split("\\?", -1).length - 1,
                 "COLUMNS 加了列但占位符没跟上会直接写库失败");
     }
 
@@ -245,16 +252,18 @@ class SqlStorageMigrationTest {
     }
 
     @Test
-    @DisplayName("N2：降级保存语句只写数值列（8 个占位符，不碰 pending_items）")
+    @DisplayName("N2：降级保存语句只写数值列和永久解锁状态（9 个占位符，不碰 pending_items）")
     void numericFallbackSqlIsIndependentOfTextColumns() {
         String sql = SqlStorage.numericInsertSql(TABLE, false);
         assertFalse(sql.contains("pending_items"), "降级写不能再去碰那个坏字段");
         assertFalse(sql.contains("cosmetics"));
         assertFalse(sql.contains("settings"));
+        assertTrue(sql.contains("private_room_unlocked"),
+                "永久解锁是已付费权益，降级保存时也应保留");
         int start = sql.indexOf("VALUES (") + "VALUES (".length();
         String values = sql.substring(start, sql.indexOf(')', start));
-        assertEquals(8, values.split("\\?", -1).length - 1,
-                "uuid,name,coins,experience,kills,deaths,assists,updated_at");
+        assertEquals(9, values.split("\\?", -1).length - 1,
+                "uuid,name,coins,experience,kills,deaths,assists,updated_at,private_room_unlocked");
 
         // MySQL 分支同样只写数值列
         String my = SqlStorage.numericInsertSql(TABLE, true);
@@ -287,18 +296,21 @@ class SqlStorageMigrationTest {
                 ps.setInt(i++, snapshot.kills);
                 ps.setInt(i++, snapshot.deaths);
                 ps.setInt(i++, snapshot.assists);
-                ps.setLong(i, System.currentTimeMillis());
+                ps.setLong(i++, System.currentTimeMillis());
+                ps.setInt(i, 1);
                 assertEquals(1, ps.executeUpdate());
             }
 
             try (Statement st = connection.createStatement();
-                 ResultSet rs = st.executeQuery("SELECT coins,experience,kills,pending_items FROM "
+                 ResultSet rs = st.executeQuery("SELECT coins,experience,kills,pending_items,"
+                         + "private_room_unlocked FROM "
                          + TABLE + " WHERE uuid = '" + uuid + "'")) {
                 assertTrue(rs.next());
                 assertEquals(321, rs.getLong("coins"));
                 assertEquals(99, rs.getLong("experience"));
                 assertEquals(4, rs.getInt("kills"));
                 assertEquals("", rs.getString("pending_items"), "新行没写文本列，取默认空串");
+                assertEquals(1, rs.getInt("private_room_unlocked"));
             }
         }
     }

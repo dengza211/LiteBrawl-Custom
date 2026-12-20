@@ -6,7 +6,6 @@ import org.bukkit.Bukkit;
 import org.bukkit.GameMode;
 import org.bukkit.Location;
 import org.bukkit.entity.Player;
-import org.bukkit.scheduler.BukkitTask;
 
 import java.util.Map;
 import java.util.UUID;
@@ -42,7 +41,8 @@ public final class SpectateService {
     private final LiteBrawlPlugin plugin;
     private final SpectateRegistry registry = new SpectateRegistry();
     private final Map<UUID, Pending> pending = new ConcurrentHashMap<>();
-    private final Map<UUID, BukkitTask> tasks = new ConcurrentHashMap<>();
+    private final Map<UUID, com.litebrawl.compat.PlatformScheduler.Handle> tasks =
+            new ConcurrentHashMap<>();
 
     public SpectateService(LiteBrawlPlugin plugin) {
         this.plugin = plugin;
@@ -121,7 +121,7 @@ public final class SpectateService {
         Player follow = target;
         if (follow != null) {
             // 传送是异步的，下一 tick 再锁视角，避免锁在旧位置/旧世界
-            Bukkit.getScheduler().runTask(plugin, () -> {
+            com.litebrawl.compat.PlatformScheduler.runEntity(plugin, player, () -> {
                 if (player.isOnline() && player.getGameMode() == GameMode.SPECTATOR) {
                     player.setSpectatorTarget(follow);
                 }
@@ -129,8 +129,8 @@ public final class SpectateService {
         }
 
         registry.enter(id, System.currentTimeMillis() + plugin.settings().spectateSeconds() * 1000L);
-        tasks.put(id, Bukkit.getScheduler().runTaskLater(plugin,
-                () -> expire(player), plugin.settings().spectateSeconds() * 20L));
+        tasks.put(id, com.litebrawl.compat.PlatformScheduler.runEntityLater(plugin, player,
+                plugin.settings().spectateSeconds() * 20L, () -> expire(player)));
 
         if (follow != null) {
             plugin.messages().send(player, "spectate.entered.follow", "killer", follow.getName());
@@ -162,7 +162,7 @@ public final class SpectateService {
         }
         pending.remove(uuid);
         registry.exit(uuid);
-        BukkitTask task = tasks.remove(uuid);
+        com.litebrawl.compat.PlatformScheduler.Handle task = tasks.remove(uuid);
         if (task != null) {
             task.cancel();
         }
@@ -176,7 +176,7 @@ public final class SpectateService {
     public void cancelAll() {
         pending.clear();
         registry.clear();
-        for (BukkitTask task : tasks.values()) {
+        for (com.litebrawl.compat.PlatformScheduler.Handle task : tasks.values()) {
             task.cancel();
         }
         tasks.clear();

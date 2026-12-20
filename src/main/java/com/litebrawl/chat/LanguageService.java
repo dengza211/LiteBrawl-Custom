@@ -608,7 +608,7 @@ public final class LanguageService {
     }
 
     private void scheduleEnsure(Player player, long delayTicks, int attemptsLeft) {
-        Bukkit.getScheduler().runTaskLater(plugin, () -> {
+        com.litebrawl.compat.PlatformScheduler.runEntityLater(plugin, player, delayTicks, () -> {
             if (!player.isOnline()) {
                 return;
             }
@@ -641,7 +641,7 @@ public final class LanguageService {
             plugin.profiles().saveAsync(profile);
             plugin.messages().sendRaw(player, "lang.notice.auto-detected",
                     "lang", catalog.file(detected) == null ? detected : catalog.file(detected).name());
-        }, delayTicks);
+        });
     }
 
     /** 下线清会话缓存（档案里已经有持久化的值，不需要保留）。 */

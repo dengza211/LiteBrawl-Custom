@@ -4,7 +4,6 @@ import com.litebrawl.LiteBrawlPlugin;
 import com.litebrawl.util.Msg;
 import org.bukkit.Bukkit;
 import org.bukkit.entity.Player;
-import org.bukkit.scheduler.BukkitTask;
 
 import java.util.Map;
 import java.util.UUID;
@@ -32,7 +31,7 @@ public final class AutoRespawnService {
 
     private final LiteBrawlPlugin plugin;
     private final PendingRespawns pending = new PendingRespawns();
-    private final Map<UUID, BukkitTask> tasks = new ConcurrentHashMap<>();
+    private final Map<UUID, com.litebrawl.compat.PlatformScheduler.Handle> tasks = new ConcurrentHashMap<>();
 
     public AutoRespawnService(LiteBrawlPlugin plugin) {
         this.plugin = plugin;
@@ -65,7 +64,8 @@ public final class AutoRespawnService {
         long ticks = respawnDelayTicks(
                 plugin.settings().respawnAutoDelaySeconds(),
                 plugin.settings().immediateRespawn());
-        tasks.put(id, Bukkit.getScheduler().runTaskLater(plugin, () -> fire(player, token), ticks));
+        tasks.put(id, com.litebrawl.compat.PlatformScheduler.runEntityLater(plugin, player, ticks,
+                () -> fire(player, token)));
         return true;
     }
 
@@ -95,7 +95,7 @@ public final class AutoRespawnService {
             return;
         }
         pending.cancel(uuid);
-        BukkitTask task = tasks.remove(uuid);
+        com.litebrawl.compat.PlatformScheduler.Handle task = tasks.remove(uuid);
         if (task != null) {
             task.cancel();
         }
@@ -103,7 +103,7 @@ public final class AutoRespawnService {
 
     public void cancelAll() {
         pending.clear();
-        for (BukkitTask task : tasks.values()) {
+        for (com.litebrawl.compat.PlatformScheduler.Handle task : tasks.values()) {
             task.cancel();
         }
         tasks.clear();

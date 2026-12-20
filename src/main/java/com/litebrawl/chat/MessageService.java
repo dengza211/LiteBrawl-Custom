@@ -1,6 +1,7 @@
 package com.litebrawl.chat;
 
 import com.litebrawl.LiteBrawlPlugin;
+import com.litebrawl.compat.PlatformScheduler;
 import com.litebrawl.config.ConfigMerger;
 import com.litebrawl.util.Msg;
 import org.bukkit.Bukkit;
@@ -180,7 +181,12 @@ public final class MessageService {
         for (Player player : Bukkit.getOnlinePlayers()) {
             String body = rendered.get(player.getName());
             if (body != null) {
-                Msg.send(player, prefix(player) + body);
+                if (PlatformScheduler.isFolia()) {
+                    PlatformScheduler.runEntity(plugin, player,
+                            () -> Msg.send(player, prefix(player) + body));
+                } else {
+                    Msg.send(player, prefix(player) + body);
+                }
             }
         }
         Bukkit.getConsoleSender().sendMessage(
@@ -203,7 +209,12 @@ public final class MessageService {
             }
             String lang = code(recipient);
             String body = Msg.replace(catalog().text(lang, key), placeholders.forLanguage(lang));
-            Msg.send(recipient, prefix(recipient) + body);
+            Runnable send = () -> Msg.send(recipient, prefix(recipient) + body);
+            if (PlatformScheduler.isFolia() && recipient instanceof Player player) {
+                PlatformScheduler.runEntity(plugin, player, send);
+            } else {
+                send.run();
+            }
         }
     }
 

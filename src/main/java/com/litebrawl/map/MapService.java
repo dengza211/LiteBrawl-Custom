@@ -17,6 +17,8 @@ import java.util.List;
 import java.util.Locale;
 import java.util.Map;
 import java.util.Optional;
+import java.util.Set;
+import java.util.concurrent.ConcurrentHashMap;
 import java.util.concurrent.ThreadLocalRandom;
 
 /** 地图注册表 + maps.yml 持久化。 */
@@ -25,6 +27,7 @@ public final class MapService {
     private final LiteBrawlPlugin plugin;
     private final File file;
     private final Map<String, LiteMap> maps = new LinkedHashMap<>();
+    private final Set<String> runtimeWorlds = ConcurrentHashMap.newKeySet();
     private final EmeraldScanner scanner;
 
     private String activeId;
@@ -87,6 +90,9 @@ public final class MapService {
                 }
             }
             map.setSpawnPoints(points);
+            map.setRegionCornerA(parseCorner(section.getString("region-corner-a")));
+            map.setRegionCornerB(parseCorner(section.getString("region-corner-b")));
+            map.setRegionResetEnabled(section.getBoolean("region-reset", false));
             maps.put(id, map);
         }
 
@@ -116,6 +122,13 @@ public final class MapService {
                 points.add(p[0] + "," + p[1] + "," + p[2]);
             }
             yml.set(base + "spawn-points", points);
+            if (map.regionCornerA() != null) {
+                yml.set(base + "region-corner-a", encodeCorner(map.regionCornerA()));
+            }
+            if (map.regionCornerB() != null) {
+                yml.set(base + "region-corner-b", encodeCorner(map.regionCornerB()));
+            }
+            yml.set(base + "region-reset", map.regionResetEnabled());
         }
         try {
             if (!file.getParentFile().exists() && !file.getParentFile().mkdirs()) {
@@ -162,12 +175,32 @@ public final class MapService {
         if (worldName == null) {
             return false;
         }
+        if (runtimeWorlds.contains(worldName)) {
+            return true;
+        }
         for (LiteMap map : maps.values()) {
             if (worldName.equals(map.worldName())) {
                 return true;
             }
         }
         return false;
+    }
+
+    /** 注册插件运行时创建的世界（私人房间等）。 */
+    public void registerRuntimeWorld(World world) {
+        if (world != null) {
+            runtimeWorlds.add(world.getName());
+        }
+    }
+
+    public void unregisterRuntimeWorld(String worldName) {
+        if (worldName != null) {
+            runtimeWorlds.remove(worldName);
+        }
+    }
+
+    public boolean isRuntimeWorld(World world) {
+        return world != null && runtimeWorlds.contains(world.getName());
     }
 
     /** 只读视图：命令补全/网页只读它，返回不可变 Map 防止外部改到注册表（D12）。 */
@@ -320,6 +353,33 @@ public final class MapService {
         return null;
     }
 
+    public String setRegionCorner(int corner, Location location) {
+        LiteMap map = active().orElse(null);
+        if (map == null || location == null) {
+            return "没有激活的地图或位置无效";
+        }
+        int[] value = {location.getBlockX(), location.getBlockY(), location.getBlockZ()};
+        if (corner == 1) {
+            map.setRegionCornerA(value);
+        } else if (corner == 2) {
+            map.setRegionCornerB(value);
+        } else {
+            return "角点只能是 1 或 2";
+        }
+        save();
+        return null;
+    }
+
+    public String setRegionResetEnabled(boolean enabled) {
+        LiteMap map = active().orElse(null);
+        if (map == null) {
+            return "没有激活的地图";
+        }
+        map.setRegionResetEnabled(enabled);
+        save();
+        return null;
+    }
+
     /** 落在某个世界里的那张图；多张时优先 active，其次第一张。 */
     private LiteMap mapAt(World world) {
         if (world == null) {
@@ -350,16 +410,24 @@ public final class MapService {
         if (map == null) {
             return null;
         }
-        World world = map.world();
-        if (world == null) {
+        return randomSpawn(map, map.world());
+    }
+
+    /** 在不切换激活地图的情况下，为指定世界计算与普通开局一致的随机出生点。 */
+    public Location randomSpawn(LiteMap map, World world) {
+        if (map == null || world == null) {
             return null;
         }
+        Location fallback = map.spawn();
         List<int[]> points = map.spawnPoints();
         if (points.isEmpty()) {
-            return map.spawn();
+            if (fallback == null) {
+                return world.getSpawnLocation();
+            }
+            return new Location(world, fallback.getX(), fallback.getY(), fallback.getZ(),
+                    fallback.getYaw(), fallback.getPitch());
         }
         int[] point = points.get(ThreadLocalRandom.current().nextInt(points.size()));
-        Location fallback = map.spawn();
         float yaw = fallback == null ? 0.0F : fallback.getYaw();
         return new Location(world, point[0] + 0.5D,
                 point[1] + plugin.settings().spawnYOffset(), point[2] + 0.5D, yaw, 0.0F);
@@ -399,5 +467,28 @@ public final class MapService {
                 + "<newline><gray>世界: <white>" + map.worldName() + "</white>"
                 + "<newline><gray>出生点: <white>" + (map.hasSpawn() ? "已设置" : "未设置") + "</white>"
                 + "<newline><gray>出生方块: <white>" + map.spawnPoints().size() + "</white> 个";
+    }
+
+    private static String encodeCorner(int[] corner) {
+        return corner[0] + "," + corner[1] + "," + corner[2];
+    }
+
+    private static int[] parseCorner(String raw) {
+        if (raw == null || raw.isBlank()) {
+            return null;
+        }
+        String[] parts = raw.split(",");
+        if (parts.length != 3) {
+            return null;
+        }
+        try {
+            return new int[]{
+                    Integer.parseInt(parts[0].trim()),
+                    Integer.parseInt(parts[1].trim()),
+                    Integer.parseInt(parts[2].trim())
+            };
+        } catch (NumberFormatException ex) {
+            return null;
+        }
     }
 }

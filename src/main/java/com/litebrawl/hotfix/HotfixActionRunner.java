@@ -1,6 +1,7 @@
 package com.litebrawl.hotfix;
 
 import com.litebrawl.LiteBrawlPlugin;
+import com.litebrawl.compat.PlatformScheduler;
 import com.litebrawl.util.Msg;
 import net.kyori.adventure.text.Component;
 import net.kyori.adventure.title.Title;
@@ -335,7 +336,7 @@ public final class HotfixActionRunner {
             warn("策略已变化，拒绝执行延迟动作（" + innerError + "）: " + action.raw());
             return;
         }
-        Bukkit.getScheduler().runTaskLater(plugin, () -> run(action.inner()), action.seconds() * 20L);
+        PlatformScheduler.runLater(plugin, action.seconds() * 20L, () -> run(action.inner()));
     }
 
     private void broadcast(String text) {

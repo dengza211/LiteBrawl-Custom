@@ -1,6 +1,7 @@
 package com.litebrawl.boost;
 
 import com.litebrawl.LiteBrawlPlugin;
+import com.litebrawl.compat.PlatformScheduler;
 import com.litebrawl.util.Msg;
 import org.bukkit.Bukkit;
 import org.bukkit.configuration.ConfigurationSection;
@@ -127,8 +128,8 @@ public final class BoostService {
     private final List<Schedule> schedules = new ArrayList<>();
 
     private int lastOnline = -1;
-    private BukkitTask tickTask;
-    private BukkitTask scheduleTask;
+    private PlatformScheduler.Handle tickTask;
+    private PlatformScheduler.Handle scheduleTask;
 
     public BoostService(LiteBrawlPlugin plugin) {
         this.plugin = plugin;
@@ -139,8 +140,8 @@ public final class BoostService {
 
     public void start() {
         load();
-        tickTask = Bukkit.getScheduler().runTaskTimer(plugin, this::tick, 20L, 20L);
-        scheduleTask = Bukkit.getScheduler().runTaskTimer(plugin, this::checkSchedules, 100L, 20L * 30L);
+        tickTask = PlatformScheduler.runTimer(plugin, 20L, 20L, this::tick);
+        scheduleTask = PlatformScheduler.runTimer(plugin, 100L, 20L * 30L, this::checkSchedules);
     }
 
     public void stop() {

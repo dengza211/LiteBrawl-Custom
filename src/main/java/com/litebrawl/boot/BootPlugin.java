@@ -261,7 +261,7 @@ public final class BootPlugin extends JavaPlugin {
             // 没有注册过监听器时无害
         }
         try {
-            getServer().getScheduler().cancelTasks(target);
+            com.litebrawl.compat.PlatformScheduler.cancelTasks(target);
         } catch (Throwable ignored) {
             // 启停阶段调度器已关也一样无害
         }

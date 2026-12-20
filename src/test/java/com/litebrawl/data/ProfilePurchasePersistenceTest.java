@@ -81,6 +81,22 @@ class ProfilePurchasePersistenceTest {
     }
 
     @Test
+    @DisplayName("私人房间：永久解锁状态进入快照并可在重启后恢复")
+    void privateRoomUnlockRoundTrip() {
+        Profile profile = new Profile(UUID.randomUUID(), "测试玩家");
+        assertFalse(profile.privateRoomUnlocked());
+
+        profile.setPrivateRoomUnlocked(true);
+
+        assertTrue(profile.privateRoomUnlocked());
+        assertTrue(profile.snapshot().privateRoomUnlocked);
+
+        Profile loaded = new Profile(profile.getUuid(), "测试玩家");
+        loaded.setPrivateRoomUnlocked(profile.snapshot().privateRoomUnlocked);
+        assertTrue(loaded.privateRoomUnlocked());
+    }
+
+    @Test
     @DisplayName("载入：占位对象被灌入库里的真实数据，且标记为已载入")
     void hydrateFromFillsPlaceholder() {
         UUID uuid = UUID.randomUUID();
@@ -94,6 +110,7 @@ class ProfilePurchasePersistenceTest {
         stored.setExperience(340);
         stored.addCosmetic("title_slayer");
         stored.setQuiverBonus(1);
+        stored.setPrivateRoomUnlocked(true);
         stored.addPendingItem("apple|APPLE|3|-|0|0");
         stored.markHydrated();
 
@@ -104,6 +121,7 @@ class ProfilePurchasePersistenceTest {
         assertEquals(340, placeholder.getExperience());
         assertTrue(placeholder.ownsCosmetic("title_slayer"));
         assertEquals(1, placeholder.quiverBonus());
+        assertTrue(placeholder.privateRoomUnlocked());
         assertEquals(List.of("apple|APPLE|3|-|0|0"), placeholder.pendingItems());
         assertFalse(placeholder.isDirty(), "刚和库同步完不该是脏的");
     }

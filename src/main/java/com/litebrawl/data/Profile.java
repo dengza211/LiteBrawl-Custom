@@ -106,6 +106,8 @@ public final class Profile {
     private final List<String> pendingItems = new ArrayList<>();
     /** 商店买的箭袋扩容格数（永久解锁，上限由 kit.max-arrow-bonus 限制） */
     private int quiverBonus;
+    /** 是否已一次性购买私人房间权益；解锁后创建房间不再扣费。 */
+    private boolean privateRoomUnlocked;
 
     public Profile(UUID uuid, String name) {
         this.uuid = uuid;
@@ -128,6 +130,7 @@ public final class Profile {
         public final String settings;
         public final String pendingItems;
         public final int quiverBonus;
+        public final boolean privateRoomUnlocked;
         /**
          * 已发放的批次号（R3）：落库后重启靠它比对，重复批次直接丢弃。
          */
@@ -154,6 +157,7 @@ public final class Profile {
             this.pendingItems = pending.text;
             this.droppedPendingItems = pending.dropped;
             this.quiverBonus = profile.quiverBonus;
+            this.privateRoomUnlocked = profile.privateRoomUnlocked;
             this.deliveredBatch = profile.deliveredBatch;
             this.revision = profile.revision;
         }
@@ -202,6 +206,7 @@ public final class Profile {
         this.deaths = other.deaths;
         this.assists = other.assists;
         this.quiverBonus = other.quiverBonus;
+        this.privateRoomUnlocked = other.privateRoomUnlocked;
         this.ownedCosmetics.clear();
         this.ownedCosmetics.addAll(other.ownedCosmetics);
         this.equippedCosmetics.clear();
@@ -743,6 +748,19 @@ public final class Profile {
             return;
         }
         this.quiverBonus = next;
+        touch();
+    }
+
+    // ---------------- 私人房间永久权益 ----------------
+    public synchronized boolean privateRoomUnlocked() {
+        return privateRoomUnlocked;
+    }
+
+    public synchronized void setPrivateRoomUnlocked(boolean unlocked) {
+        if (this.privateRoomUnlocked == unlocked) {
+            return;
+        }
+        this.privateRoomUnlocked = unlocked;
         touch();
     }
 }

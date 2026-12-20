@@ -1,6 +1,7 @@
 package com.litebrawl.board;
 
 import com.litebrawl.LiteBrawlPlugin;
+import com.litebrawl.compat.PlatformScheduler;
 import com.litebrawl.data.Period;
 import com.litebrawl.data.Profile;
 import com.litebrawl.util.Msg;
@@ -97,9 +98,9 @@ public final class BoardPanelGui implements Listener {
         final Stat shownStat = stat;
         final Period shownPeriod = period;
         // 榜单数据要查库：放到异步线程，查完再回主线程开界面（原来是点一下就主线程查库，D2）
-        Bukkit.getScheduler().runTaskAsynchronously(plugin, () -> {
+        PlatformScheduler.runAsync(plugin, () -> {
             List<Profile> top = plugin.profiles().topPeriod(shownPeriod, shownStat.column, LIST_SIZE);
-            Bukkit.getScheduler().runTask(plugin, () -> {
+            PlatformScheduler.runEntity(plugin, player, () -> {
                 if (player.isOnline()) {
                     render(player, shownStat, shownPeriod, top);
                 }

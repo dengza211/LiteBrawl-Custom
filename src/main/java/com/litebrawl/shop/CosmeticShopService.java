@@ -2,6 +2,7 @@ package com.litebrawl.shop;
 
 import com.litebrawl.LiteBrawlPlugin;
 import com.litebrawl.config.ConfigMerger;
+import com.litebrawl.compat.AuthMeCompat;
 import com.litebrawl.util.Msg;
 import org.bukkit.Bukkit;
 import org.bukkit.Material;
@@ -164,6 +165,11 @@ public final class CosmeticShopService implements Listener {
     }
 
     public void open(Player player, int requestedPage) {
+        if (!AuthMeCompat.isAuthenticated(player)) {
+            Msg.info(player, plugin.settings().prefix(),
+                    "<red>请先完成 AuthMe 登录，再打开外观商店。</red>");
+            return;
+        }
         if (lobbyOnly() && plugin.game().isPlaying(player)) {
             Msg.info(player, plugin.settings().prefix(),
                     "<red>战斗中不能打开特效商店，回大厅再买。</red>");

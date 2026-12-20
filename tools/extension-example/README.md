@@ -4,7 +4,7 @@
 使用 `/lbc extension list` 查看。
 
 ```powershell
-javac -encoding UTF-8 -cp "LiteBrawl-Custom-1.1.5-Release.jar" -d build `
+javac -encoding UTF-8 -cp "LiteBrawl-Custom-1.1.6-Release.jar" -d build `
   src/com/example/litebrawl/ExampleExtension.java
 jar --create --file LiteBrawl-Custom-Example-1.0.0.jar `
   -C build . -C . litebrawl-extension.yml

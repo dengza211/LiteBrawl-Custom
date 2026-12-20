@@ -1,6 +1,7 @@
 package com.litebrawl.web;
 
 import com.litebrawl.LiteBrawlPlugin;
+import com.litebrawl.compat.PlatformScheduler;
 import com.litebrawl.board.BoardType;
 import com.litebrawl.data.Period;
 import com.litebrawl.map.LiteMap;
@@ -106,7 +107,7 @@ public final class WebConfigServer {
         plugin.getLogger().info("网页管理已启动: " + baseUrl() + " （token 见 config.yml 的 web.token）");
         // 绑定码 5 分钟、玩家令牌 12 小时，过期后只要没人再访问就永远留在内存里；
         // 每分钟扫一次，避免长服上这两个表只增不减。
-        plugin.getServer().getScheduler().runTaskTimer(plugin, this::purgeExpired, 20L * 60, 20L * 60);
+        PlatformScheduler.runTimer(plugin, 20L * 60, 20L * 60, this::purgeExpired);
     }
 
     /** 允许网页编辑的配置文件白名单。 */
@@ -808,7 +809,7 @@ public final class WebConfigServer {
                     "写入失败，config.yml 未改动、未重载（临时文件 " + tempSibling(file).getName() + " 保留）");
             return;
         }
-        plugin.getServer().getScheduler().runTask(plugin, () -> {
+        PlatformScheduler.run(plugin, () -> {
             try {
                 plugin.reload();
             } catch (RuntimeException ex) {
@@ -825,7 +826,7 @@ public final class WebConfigServer {
         if (!requirePost(exchange)) {
             return;
         }
-        plugin.getServer().getScheduler().runTask(plugin, () -> plugin.reload());
+        PlatformScheduler.run(plugin, () -> plugin.reload());
         send(exchange, 200, "text/plain; charset=utf-8", "已重载");
     }
 
@@ -843,8 +844,7 @@ public final class WebConfigServer {
         String result = callSync(() -> switch (name) {
             case "backup" -> {
                 // 完整备份（配置 + 数据库）是 IO 活，丢后台跑，别卡主线程
-                plugin.getServer().getScheduler().runTaskAsynchronously(plugin,
-                        () -> plugin.backups().create("网页"));
+                PlatformScheduler.runAsync(plugin, () -> plugin.backups().create("网页"));
                 yield "已在后台开始备份（结果看控制台日志，或用 /lb backup list 查看）";
             }
             case "backups" -> {
@@ -973,7 +973,7 @@ public final class WebConfigServer {
                                 + tempSibling(file).getName() + " 保留）");
                 return;
             }
-            plugin.getServer().getScheduler().runTask(plugin, () -> {
+            PlatformScheduler.run(plugin, () -> {
                 plugin.reload();
                 if (name.equals("maps.yml")) {
                     plugin.maps().load();
@@ -1306,7 +1306,7 @@ public final class WebConfigServer {
      */
     private String callSync(java.util.function.Supplier<String> supplier) {
         try {
-            Future<String> future = Bukkit.getScheduler().callSyncMethod(plugin, supplier::get);
+            Future<String> future = PlatformScheduler.callSync(plugin, supplier::get);
             return future.get(5, TimeUnit.SECONDS);
         } catch (Exception ex) {
             plugin.getLogger().warning("网页请求在主线程执行失败: " + ex.getMessage());

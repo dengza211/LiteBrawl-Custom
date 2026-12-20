@@ -1,6 +1,7 @@
 package com.litebrawl.game;
 
 import com.litebrawl.LiteBrawlPlugin;
+import com.litebrawl.compat.PlatformScheduler;
 import org.bukkit.Bukkit;
 import org.bukkit.GameMode;
 import org.bukkit.Location;
@@ -30,7 +31,7 @@ public final class LethalBlockService implements Listener {
     private static final int CHECK_TICKS = 5;
 
     private final LiteBrawlPlugin plugin;
-    private BukkitTask task;
+    private PlatformScheduler.Handle task;
     /**
      * 为了吃伤害而临时切成生存的玩家，记住他原来的模式，死亡/重生后要还回去。
      *
@@ -44,7 +45,7 @@ public final class LethalBlockService implements Listener {
     }
 
     public void start() {
-        task = Bukkit.getScheduler().runTaskTimer(plugin, this::tick, 20L, CHECK_TICKS);
+        task = PlatformScheduler.runTimer(plugin, 20L, CHECK_TICKS, this::tick);
     }
 
     public void stop() {
@@ -65,17 +66,23 @@ public final class LethalBlockService implements Listener {
         if (plugin.settings().lethalBlocks().isEmpty()) {
             return;
         }
-        for (Player player : Bukkit.getOnlinePlayers()) {
+        var playing = Bukkit.getOnlinePlayers().stream()
+                .filter(plugin.game()::isPlaying).toList();
+        PlatformScheduler.forEachPlayer(plugin, playing, this::checkPlayer);
+        checkBots();
+    }
+
+    private void checkPlayer(Player player) {
             if (player.isDead() || player.getGameMode() == GameMode.SPECTATOR) {
-                continue;
+                return;
             }
             if (player.hasPermission("litebrawl.bypass.lethal")) {
-                continue;
+                return;
             }
             Location location = player.getLocation();
             World world = location.getWorld();
             if (world == null) {
-                continue;
+                return;
             }
             Material below = world.getBlockAt(location.getBlockX(), location.getBlockY() - 1,
                     location.getBlockZ()).getType();
@@ -84,8 +91,6 @@ public final class LethalBlockService implements Listener {
             if (plugin.settings().isLethal(below) || plugin.settings().isLethal(feet)) {
                 kill(player);
             }
-        }
-        checkBots();
     }
 
     /** 假人踩到即死方块也要死（僵尸走位同样吃这条规则）。 */
@@ -94,13 +99,22 @@ public final class LethalBlockService implements Listener {
             return;
         }
         for (Entity entity : plugin.bots().entities()) {
+            if (PlatformScheduler.isFolia()) {
+                PlatformScheduler.runEntity(plugin, entity, () -> checkBot(entity));
+            } else {
+                checkBot(entity);
+            }
+        }
+    }
+
+    private void checkBot(Entity entity) {
             if (!(entity instanceof LivingEntity living) || !living.isValid()) {
-                continue;
+                return;
             }
             Location location = living.getLocation();
             World world = location.getWorld();
             if (world == null) {
-                continue;
+                return;
             }
             Material below = world.getBlockAt(location.getBlockX(), location.getBlockY() - 1,
                     location.getBlockZ()).getType();
@@ -109,7 +123,6 @@ public final class LethalBlockService implements Listener {
             if (plugin.settings().isLethal(below) || plugin.settings().isLethal(feet)) {
                 living.setHealth(0.0D);
             }
-        }
     }
 
     private void kill(Player player) {
@@ -127,14 +140,14 @@ public final class LethalBlockService implements Listener {
         }
         player.damage(1.0E9D);
         // 兜底：万一本 tick 没死（被别的插件取消了伤害），2 tick 后还活着就把模式还回去
-        Bukkit.getScheduler().runTaskLater(plugin, () -> {
+        PlatformScheduler.runEntityLater(plugin, player, 2L, () -> {
             if (!restoreMode.contains(player.getUniqueId())) {
                 return;
             }
             if (player.isOnline() && !player.isDead()) {
                 restoreGameMode(player);
             }
-        }, 2L);
+        });
     }
 
     /** 重生后把临时切成生存的创造模式玩家还原（死亡时兜底那条不会执行）。 */
@@ -145,7 +158,7 @@ public final class LethalBlockService implements Listener {
             return;
         }
         // 重生事件期间改模式会被服务端覆盖，放到下一 tick
-        Bukkit.getScheduler().runTask(plugin, () -> {
+        PlatformScheduler.runEntity(plugin, player, () -> {
             if (player.isOnline()) {
                 restoreGameMode(player);
             }

@@ -183,7 +183,7 @@ cmd:
     off-usage: "<red>Usage: /cosmetic off <KILL_MESSAGE|DEATH_MESSAGE|KILL_EFFECT|CHAT_EFFECT></red>"
     unknown-type: "<red>Unknown type.</red>"
     unequipped: "<gray>Unequipped %type%</gray>"
-    usage: "<gray>/cosmetic <list|equip <id>|off <type>></gray>"
+    usage: "<gray>/cosmetic <gui|list|equip <id>|off <type>></gray>"
 
 error:
   no-permission: "<red>You don't have permission to run this command.</red>"

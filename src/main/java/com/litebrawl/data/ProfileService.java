@@ -1,6 +1,7 @@
 package com.litebrawl.data;
 
 import com.litebrawl.LiteBrawlPlugin;
+import com.litebrawl.compat.PlatformScheduler;
 import org.bukkit.Bukkit;
 import org.bukkit.entity.Player;
 import org.bukkit.scheduler.BukkitTask;
@@ -42,7 +43,7 @@ public final class ProfileService {
     private final Map<UUID, Long> retryAfter = new ConcurrentHashMap<>();
     /** 上次给该玩家/该日志发"加载失败"提示的时间，用于限频。 */
     private final Map<UUID, Long> lastFailureNotice = new ConcurrentHashMap<>();
-    private BukkitTask autoSaveTask;
+    private PlatformScheduler.Handle autoSaveTask;
 
     public ProfileService(LiteBrawlPlugin plugin) {
         this.plugin = plugin;
@@ -139,12 +140,11 @@ public final class ProfileService {
         lastFailureNotice.put(uuid, now);
         plugin.getLogger().warning("玩家数据加载失败 (" + name + "/" + uuid + "): " + reason
                 + " —— 已保持未载入，不会用 0 覆盖库里的数据，" + (RETRY_DELAY_MS / 1000) + " 秒后重试");
-        Bukkit.getScheduler().runTask(plugin, () -> {
-            Player online = Bukkit.getPlayer(uuid);
-            if (online != null && online.isOnline()) {
-                plugin.messages().send(online, "game.data-load-failed");
-            }
-        });
+        Player online = Bukkit.getPlayer(uuid);
+        if (online != null && online.isOnline()) {
+            PlatformScheduler.runEntity(plugin, online,
+                    () -> plugin.messages().send(online, "game.data-load-failed"));
+        }
     }
 
     /** 异步预载，避免主线程读库阻塞；失败后按 {@link #RETRY_DELAY_MS} 冷却再试。 */
@@ -164,7 +164,7 @@ public final class ProfileService {
         if (!loading.add(uuid)) {
             return;
         }
-        Bukkit.getScheduler().runTaskAsynchronously(plugin, () -> {
+            PlatformScheduler.runAsync(plugin, () -> {
             try {
                 load(uuid, name);
             } catch (RuntimeException ex) {
@@ -192,7 +192,7 @@ public final class ProfileService {
         if (profile == null) {
             return;
         }
-        Bukkit.getScheduler().runTaskAsynchronously(plugin, () -> save(profile));
+        PlatformScheduler.runAsync(plugin, () -> save(profile));
     }
 
     /**
@@ -214,10 +214,10 @@ public final class ProfileService {
         if (profile == null) {
             return;
         }
-        Bukkit.getScheduler().runTaskAsynchronously(plugin, () -> {
+            PlatformScheduler.runAsync(plugin, () -> {
             save(profile);
             // 保存期间玩家可能已经重连：此时缓存里还是这个对象，不能删，否则要重新读库
-            Bukkit.getScheduler().runTask(plugin, () -> {
+            PlatformScheduler.run(plugin, () -> {
                 Player online = Bukkit.getPlayer(uuid);
                 if (online == null || !online.isOnline()) {
                     cache.remove(uuid, profile);
@@ -234,13 +234,13 @@ public final class ProfileService {
 
     public void startAutoSave() {
         long ticks = plugin.settings().storageSaveInterval() * 20L;
-        autoSaveTask = Bukkit.getScheduler().runTaskTimerAsynchronously(plugin, () -> {
+        autoSaveTask = PlatformScheduler.runAsyncTimer(plugin, ticks, ticks, () -> {
             for (Profile profile : cache.values()) {
                 if (profile.isDirty()) {
                     save(profile);
                 }
             }
-        }, ticks, ticks);
+        });
     }
 
     public void shutdown() {
@@ -282,7 +282,7 @@ public final class ProfileService {
         for (Period period : Period.tracked()) {
             keys.add(period.key());
         }
-        Bukkit.getScheduler().runTaskAsynchronously(plugin, () -> {
+        PlatformScheduler.runAsync(plugin, () -> {
             for (String key : keys) {
                 plugin.storage().recordStat(uuid, name, key, column, 1);
             }
@@ -296,6 +296,11 @@ public final class ProfileService {
             return top(column, limit);
         }
         return plugin.storage().topPeriod(key, column, limit);
+    }
+
+    /** 会访问数据库；调用方必须放在异步线程。 */
+    public List<Profile> all() {
+        return plugin.storage().all();
     }
 
     /** 累计经验换算等级（1 级起步，0 经验）。 */
